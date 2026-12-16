@@ -611,12 +611,12 @@ Fm6Editor::Fm6Editor (Fm6Processor& p)
                 box.setSelectedItemIndex ((box.getSelectedItemIndex() + step) % Analog::kNumWaves, juce::sendNotificationSync);
             };
         }
-        const std::pair<const char*, const char*> ks[] = { { "attack", "ATTACK" }, { "decay", "DECAY" }, { "sustain", "SUSTAIN" },
+        const std::pair<const char*, const char*> ks[] = { { "cutoff", "CUTOFF" }, { "reso", "RESO" }, { "attack", "ATTACK" }, { "decay", "DECAY" }, { "sustain", "SUSTAIN" },
                                                            { "release", "RELEASE" }, { "detune", "DETUNE" } };
         for (auto& k : ks)
         {
             auto kn = makeKnob (Fm6::analogId (layer, k.first), k.second, juce::Slider::RotaryHorizontalVerticalDrag, false);
-            kn->s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 58, 14);
+            kn->s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 52, 14);
             kn->s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
             kn->s.setPopupDisplayEnabled (false, false, nullptr);
             kn->s.updateText();
@@ -675,7 +675,7 @@ void Fm6Editor::closeAnalog()
     content.repaint();
 }
 
-juce::Rectangle<int> Fm6Editor::waveArea (int i) const { return { kFxX[i] + 14, 64, 148, 98 }; }
+juce::Rectangle<int> Fm6Editor::waveArea (int i) const { return { kFxX[i] + 12, 68, 104, 90 }; }
 
 void Fm6Editor::rebindLayer()
 {
@@ -1116,7 +1116,7 @@ void Fm6Editor::layoutContent()
         c.wave.setBounds (x + 44, 37, 150, 22);
         c.next.setBounds (x + 198, 37, 26, 22);
         for (size_t k = 0; k < c.knobs.size(); ++k)
-            c.knobs[k]->setBounds (x + 178 + (int) k * 62, 70, 60, 92);
+            c.knobs[k]->setBounds (x + 122 + (int) k * 52, 70, 52, 92);
     }
     btnFx.setBounds (701, 237 + py, 66, 23);
     btnSkin.setBounds (1022, 237 + py, 84, 23);

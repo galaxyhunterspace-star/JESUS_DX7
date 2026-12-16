@@ -267,6 +267,22 @@ int main()
             playNote (a, 69, 60);
             check (playNote (a, 69) < 1.0e-4f, "analog layer off is silent");
         }
+        // each analog layer has its own low-pass
+        for (int layer = 4; layer <= 6; ++layer)
+        {
+            const juce::String n (layer);
+            setP (a, "layer" + n + "_on", 1.f); setP (a, "an" + n + "_wave", (float) Analog::Saw);
+            const float open = hear (a, 93).peakL;
+            setP (a, "an" + n + "_cutoff", 100.f);
+            check (hear (a, 93).peakL < open * 0.1f, "analog layer cutoff filters a high note");
+            setP (a, "an" + n + "_cutoff", 1760.f); setP (a, "an" + n + "_reso", 0.707f);
+            const float flat = hear (a, 93).peakL;
+            setP (a, "an" + n + "_reso", 8.f);
+            check (hear (a, 93).peakL > flat * 2.f, "analog layer resonance boosts at the cutoff");
+            setP (a, "an" + n + "_cutoff", 20000.f); setP (a, "an" + n + "_reso", 0.707f);
+            setP (a, "layer" + n + "_on", 0.f);
+            playNote (a, 69, 60);
+        }
         setP (a, "layer5_on", 1.f); setP (a, "an5_wave", (float) Analog::Organ); setP (a, "an5_release", 1.5f);
         juce::MemoryBlock m;
         a.getStateInformation (m);
@@ -305,7 +321,7 @@ int main()
     editOut.deleteFile();
     juce::FileOutputStream editStream (editOut);
     juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds()), editStream);
-    setP (p, "layer4_on", 1.f); setP (p, "an5_wave", (float) Analog::Pulse25); setP (p, "an6_wave", (float) Analog::SuperSaw);
+    setP (p, "layer4_on", 1.f); setP (p, "an5_wave", (float) Analog::Pulse25); setP (p, "an6_wave", (float) Analog::SuperSaw); setP (p, "an5_cutoff", 1200.f); setP (p, "an5_reso", 4.f);
     for (auto* c : ed->getChildComponent (0)->getChildren())
         if (auto* btn = dynamic_cast<juce::TextButton*> (c); btn != nullptr && btn->getButtonText() == "LAYER 4")
             btn->onClick();

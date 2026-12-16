@@ -123,6 +123,10 @@ void Engine::prepare (double sampleRate)
 {
     sr = sampleRate;
     tables();                                   // build the wavetables off the audio thread
+    filter.prepare ({ sampleRate, (juce::uint32) kChunk, 1 });
+    filter.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
+    cutoffSmooth.reset (sampleRate, 0.02);      // no zipper noise when the knob moves
+    cutoffSmooth.setCurrentAndTargetValue (params.cutoff);
     for (auto& v : voices) v = Voice();
     sustain = false;
     lfoPhase = pwmPhase = 0.0;
@@ -191,6 +195,9 @@ void Engine::render (float* out, int numSamples)
     juce::FloatVectorOperations::clear (out, numSamples);
     const auto& tab = tables();
     const int wave = juce::jlimit (0, (int) kNumWaves - 1, params.wave);
+
+    cutoffSmooth.setTargetValue (params.cutoff);
+    filter.setResonance (params.resonance);
 
     const float attackStep = 1.f / (float) (juce::jmax (0.002f, params.attack) * sr);
     // exponential decay / release: the knob time is how long it takes to fall by 60 dB
@@ -273,6 +280,12 @@ void Engine::render (float* out, int numSamples)
                 out[start + i] += s * v.env * v.gain * kOutput;
             }
         }
+
+        // one linear low-pass on the sum of this layer's voices
+        filter.setCutoffFrequency (juce::jlimit (20.f, (float) sr * 0.45f, cutoffSmooth.skip (len)));
+        for (int i = 0; i < len; ++i)
+            out[start + i] = filter.processSample (0, out[start + i]);
+        filter.snapToZero();
     }
 }
 }

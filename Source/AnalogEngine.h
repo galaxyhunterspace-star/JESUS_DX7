@@ -17,6 +17,7 @@ namespace Analog
         int wave = Saw;
         float attack = 0.005f, decay = 0.3f, sustain = 0.8f, release = 0.3f;   // seconds, sustain 0..1
         float detuneCents = 0.f;
+        float cutoff = 20000.f, resonance = 0.707f;                             // this layer's own low-pass
     };
 
     class Engine
@@ -52,6 +53,8 @@ namespace Analog
 
         Voice voices[kVoices];
         Params params;
+        juce::dsp::StateVariableTPTFilter<float> filter;
+        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> cutoffSmooth { 20000.f };
         juce::Random random;
         double sr = 44100.0, lfoPhase = 0.0, pwmPhase = 0.0;
         float bend = 0.f, vibratoDepth = 0.f;

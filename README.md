@@ -20,7 +20,8 @@ DX7-style front panel and extra controls.
   layers 2 and 3 use the prefixes `l2_` / `l3_`. Sound banks (.syx) are shared by the layers; each layer picks its own voice.
 * **Analog layers (4, 5, 6):** one analog-style oscillator per layer, each with ON, LEVEL, PAN, TRANSP, a waveform
   selector (Sine, Triangle, Saw, Square, Pulse 25 %, Pulse 10 %, PWM, Super Saw, Trapezoid, Half Sine, Full-wave Sine,
-  Organ, White Noise, Pink Noise), ADSR envelope and fine DETUNE. LAYER 4 / 5 / 6 open the oscillator panel; EDIT or
+  Organ, White Noise, Pink Noise), ADSR envelope, fine DETUNE and its own low-pass filter
+  (CUTOFF, RESO). LAYER 4 / 5 / 6 open the oscillator panel; EDIT or
   LAYER 1-3 return to the FM operators. Parameter ids: `layer4_*`, `an4_*` (likewise 5 and 6). The global filter and
   effects apply to FM and analog layers together.
 * Loads/saves standard DX7 32-voice SysEx banks (`.syx`); STORE writes the edit voice into the current slot; NAME renames it.

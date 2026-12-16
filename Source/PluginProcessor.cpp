@@ -92,6 +92,17 @@ APVTS::ParameterLayout Fm6Processor::createLayout()
                     n + "Detune", -50, 50, 0,
                     juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int)
                     { return juce::String (v > 0 ? "+" : "") + juce::String (v) + " ct"; })));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { Fm6::analogId (l, "cutoff"), 1 }, n + "Filter Cutoff",
+            juce::NormalisableRange<float> (40.f, 20000.f, 0.f, 0.3f), 20000.f,
+            juce::AudioParameterFloatAttributes()
+                .withStringFromValueFunction ([] (float v, int) { return v < 1000.f ? juce::String (juce::roundToInt (v)) + " Hz"
+                                                                                   : juce::String (v / 1000.f, 1) + " kHz"; })
+                .withValueFromStringFunction ([] (const juce::String& t)
+                { return t.containsIgnoreCase ("k") ? t.getFloatValue() * 1000.f : t.getFloatValue(); })));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { Fm6::analogId (l, "reso"), 1 }, n + "Filter Resonance",
+            juce::NormalisableRange<float> (0.5f, 10.f, 0.01f, 0.5f), 0.707f,
+            juce::AudioParameterFloatAttributes()
+                .withStringFromValueFunction ([] (float v, int) { return juce::String (v, 2); })));
     }
     return layout;
 }
@@ -126,7 +137,7 @@ Fm6Processor::Fm6Processor()
     for (int a = 0; a < kAnalogLayers; ++a)
     {
         auto get = [this, a] (const char* key) { return apvts.getRawParameterValue (Fm6::analogId (kLayers + a, key)); };
-        pAnalog[a] = { get ("wave"), get ("attack"), get ("decay"), get ("sustain"), get ("release"), get ("detune") };
+        pAnalog[a] = { get ("wave"), get ("attack"), get ("decay"), get ("sustain"), get ("release"), get ("detune"), get ("cutoff"), get ("reso") };
     }
     pMaster = apvts.getRawParameterValue ("master");
     pCutoff = apvts.getRawParameterValue ("cutoff");
@@ -322,7 +333,7 @@ void Fm6Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     {
         const auto& p = pAnalog[a];
         analog[a].setParams ({ juce::roundToInt (p.wave->load()), p.attack->load(), p.decay->load(), p.sustain->load(),
-                               p.release->load(), p.detune->load() });
+                               p.release->load(), p.detune->load(), p.cutoff->load(), p.reso->load() });
         analog[a].setPitchBend (pitchBend.load(), pBend->load());
         analog[a].setVibrato ((float) mw / 127.f * 0.5f);          // mod wheel -> up to half a semitone of vibrato
     }

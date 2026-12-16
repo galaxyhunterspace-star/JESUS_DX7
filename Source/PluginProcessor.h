@@ -66,7 +66,7 @@ private:
 
     Fm6Engine engine[kLayers];
     Analog::Engine analog[kAnalogLayers];
-    struct AnalogPtrs { std::atomic<float> *wave {}, *attack {}, *decay {}, *sustain {}, *release {}, *detune {}; };
+    struct AnalogPtrs { std::atomic<float> *wave {}, *attack {}, *decay {}, *sustain {}, *release {}, *detune {}, *cutoff {}, *reso {}; };
     AnalogPtrs pAnalog[kAnalogLayers];
     std::vector<std::atomic<float>*> paramPtrs[kLayers];
     std::atomic<float> *pMaster {}, *pCutoff {}, *pReso {}, *pChorus {}, *pReverb {}, *pBend {};

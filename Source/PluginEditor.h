@@ -115,7 +115,7 @@ private:
         juce::ComboBox wave;
         juce::TextButton prev { "<" }, next { ">" };
         std::unique_ptr<juce::ComboBoxParameterAttachment> waveAtt;
-        std::vector<std::unique_ptr<Knob>> knobs;   // attack, decay, sustain, release, detune
+        std::vector<std::unique_ptr<Knob>> knobs;   // cutoff, reso, attack, decay, sustain, release, detune
     };
     AnalogColumn analogCols[Fm6Processor::kAnalogLayers];
     bool showAnalog = false;
