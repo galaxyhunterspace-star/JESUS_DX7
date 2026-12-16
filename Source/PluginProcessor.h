@@ -63,19 +63,20 @@ private:
     Fm6Engine engine[kLayers];
     std::vector<std::atomic<float>*> paramPtrs[kLayers];
     std::atomic<float> *pMaster {}, *pCutoff {}, *pReso {}, *pChorus {}, *pReverb {}, *pBend {};
-    std::atomic<float> *pLayerOn[kLayers] {}, *pLayerVol[kLayers] {};
+    std::atomic<float> *pLayerOn[kLayers] {}, *pLayerVol[kLayers] {}, *pLayerPan[kLayers] {}, *pLayerTrans[kLayers] {};
+    std::atomic<float> *pMasterTranspose {};
 
     unsigned char bank[32][128] {};
     juce::String editName[kLayers] { "INIT VOICE", "INIT VOICE", "INIT VOICE" };
     int currentVoice[kLayers] { 0, 0, 0 };
     std::atomic<int> editLayer { 0 };
-    float prevGain[kLayers] { 1.f, 0.f, 0.f };
+    float prevGainL[kLayers] { 1.f, 0.f, 0.f }, prevGainR[kLayers] { 1.f, 0.f, 0.f };   // layer level x pan, per channel
     bool prevOn[kLayers] { true, false, false };
 
     juce::dsp::StateVariableTPTFilter<float> filter;
     juce::dsp::Chorus<float> chorus;
     juce::Reverb reverb;
-    juce::AudioBuffer<float> mono, layerTmp;
+    juce::AudioBuffer<float> layerTmp;   // one layer rendered in mono, then mixed into the stereo output with level and pan
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Fm6Processor)
 };

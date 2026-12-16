@@ -36,6 +36,7 @@ struct Fm6Engine::Impl
     char patch[156] {};
     char lfoParams[6] {};
     bool sustain = false;
+    int transpose = 0;
     uint64_t counter = 0;
     int32_t chunk[N] {};
     int chunkPos = N;
@@ -99,15 +100,22 @@ void Fm6Engine::setPatch (const char* p)
     }
 }
 
+void Fm6Engine::setTranspose (int semitones) { impl->transpose = semitones; }
+
 void Fm6Engine::noteOn (int note, int vel)
 {
     const int i = impl->allocate();
     if (i < 0) return;
+    // msfa ignores the voice's transpose byte (patch[144], 24 = C3 = no shift), so apply it here together with the
+    // layer / master transpose. midiNote below stays the key that was pressed, so note-off still matches.
+    int sounding = note + ((int) impl->patch[144] - 24) + impl->transpose;
+    if (sounding < 0) sounding = 0;
+    if (sounding > 127) sounding = 127;
     auto& v = impl->voices[i];
     impl->lfo.keydown();
     v.midiNote = note; v.live = true; v.keyDown = true;
     v.sustained = impl->sustain; v.releasedFor = 0; v.age = ++impl->counter;
-    v.note.init (impl->patch, note, vel);
+    v.note.init (impl->patch, sounding, vel);
 }
 
 void Fm6Engine::noteOff (int note)

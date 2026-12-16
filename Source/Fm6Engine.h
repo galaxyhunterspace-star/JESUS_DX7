@@ -19,6 +19,7 @@ public:
     void sustainPedal (bool down);
     void allNotesOff();
     void setPitchBend (int value14bit, float rangeSemitones);
+    void setTranspose (int semitones);            // extra transpose for new notes (layer + master); the voice's own transpose is applied too
     void render (float* out, int numSamples);     // mono, adds nothing, overwrites
 
 private:

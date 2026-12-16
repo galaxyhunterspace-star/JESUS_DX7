@@ -1,6 +1,8 @@
 // Optional developer test: audio smoke test for the 3 layers + PNG snapshot of the editor.
 #include "PluginProcessor.h"
 #include <cstdio>
+#include <cmath>
+#include <vector>
 
 static float playNote (Fm6Processor& p, int note, int blocks = 40)
 {
@@ -20,10 +22,47 @@ static float playNote (Fm6Processor& p, int note, int blocks = 40)
     return peak;
 }
 
+
 static void setP (Fm6Processor& p, const juce::String& id, float v)
 {
     auto* prm = p.apvts.getParameter (id);
     prm->setValueNotifyingHost (prm->convertTo0to1 (v));
+}
+
+// Renders a held note and returns its pitch in Hz (zero crossings of the left channel) plus the peak of each channel.
+struct Heard { float hz = 0.f, peakL = 0.f, peakR = 0.f; };
+static Heard hear (Fm6Processor& p, int note, int blocks = 24)
+{
+    constexpr int B = 512;
+    juce::AudioBuffer<float> buf (2, B);
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 100), 0);
+    std::vector<float> left;
+    Heard h;
+    for (int b = 0; b < blocks; ++b)
+    {
+        buf.clear();
+        p.processBlock (buf, midi);
+        midi.clear();
+        if (b < 6) continue;                                   // let level ramps settle
+        h.peakL = juce::jmax (h.peakL, buf.getMagnitude (0, 0, B));
+        h.peakR = juce::jmax (h.peakR, buf.getMagnitude (1, 0, B));
+        left.insert (left.end(), buf.getReadPointer (0), buf.getReadPointer (0) + B);
+    }
+    int count = 0; double first = 0, last = 0;
+    for (size_t i = 1; i < left.size(); ++i)
+        if (left[i - 1] < 0.f && left[i] >= 0.f)
+        {
+            const double pos = (double) i - 1 + (0.0 - left[i - 1]) / (double) (left[i] - left[i - 1]);
+            if (count++ == 0) first = pos;
+            last = pos;
+        }
+    if (count > 2) h.hz = (float) ((count - 1) * 44100.0 / (last - first));
+    midi.addEvent (juce::MidiMessage::noteOff (1, note), 0);
+    for (int b = 0; b < 8; ++b) { buf.clear(); p.processBlock (buf, midi); midi.clear(); }
+    midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+    for (int b = 0; b < 4; ++b) { buf.clear(); p.processBlock (buf, midi); midi.clear(); }
+    return h;
 }
 
 int main()
@@ -69,6 +108,91 @@ int main()
     setP (p, "l2_algorithm", 7.f);
     check (juce::roundToInt (p.apvts.getRawParameterValue ("algorithm")->load()) == 5
            && juce::roundToInt (p.apvts.getRawParameterValue ("l2_algorithm")->load()) == 7, "layer 1/2 algorithm are independent");
+
+
+    // ---- transpose and pan (layer 2 alone with the INIT VOICE = a pure sine, so its pitch is easy to measure)
+    {
+        Fm6Processor t;
+        t.setPlayConfigDetails (0, 2, 44100.0, 512);
+        t.prepareToPlay (44100.0, 512);
+        setP (t, "layer1_on", 0.f); setP (t, "layer2_on", 1.f);
+        t.setEditLayer (1); t.loadVoice (1);
+        playNote (t, 69, 4);                                   // let the layer switch settle
+        auto near = [] (float a, float b) { return std::abs (a - b) < 1.0f; };
+        const float a4 = 440.f, semi = std::pow (2.f, 1.f / 12.f);
+
+        check (near (hear (t, 69).hz, a4), "A4 sounds at 440 Hz with no transpose");
+        setP (t, "master_transpose", -1.f);
+        check (near (hear (t, 69).hz, a4 / semi), "global transpose -1 lowers every note by a semitone");
+        setP (t, "master_transpose", 0.f);
+        setP (t, "layer2_transpose", 12.f);
+        check (near (hear (t, 69).hz, a4 * 2.f), "layer transpose +12 raises the layer by an octave");
+        setP (t, "master_transpose", -1.f);
+        check (near (hear (t, 69).hz, a4 * 2.f / semi), "layer + global transpose add up");
+        // full range: 24 semitones down and 24 semitones up (two octaves each way)
+        setP (t, "layer2_transpose", 0.f);
+        setP (t, "master_transpose", -24.f);
+        check (near (hear (t, 69).hz, a4 / 4.f), "master transpose -24 semitones = two octaves down");
+        setP (t, "master_transpose", 24.f);
+        check (near (hear (t, 69).hz, a4 * 4.f), "master transpose +24 semitones = two octaves up");
+        setP (t, "master_transpose", 0.f);
+        setP (t, "layer2_transpose", -24.f);
+        check (near (hear (t, 69).hz, a4 / 4.f), "layer transpose -24 semitones = two octaves down");
+        setP (t, "layer2_transpose", 24.f);
+        check (near (hear (t, 69).hz, a4 * 4.f), "layer transpose +24 semitones = two octaves up");
+        setP (t, "layer2_transpose", 0.f);
+        setP (t, "master_transpose", 0.f); setP (t, "layer2_transpose", 0.f);
+        setP (t, "l2_transpose", 23.f);                        // the voice's own transpose byte (24 = C3 = none)
+        check (near (hear (t, 69).hz, a4 / semi), "voice transpose parameter (TRANSPOSE button) works too");
+        setP (t, "l2_transpose", 24.f);
+
+        // the pressed key is released correctly even when it sounds at another pitch
+        setP (t, "master_transpose", 7.f);
+        { juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
+          m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+          t.processBlock (b, m); m.clear();
+          m.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+          float tail = 1.f;
+          for (int i = 0; i < 200; ++i) { b.clear(); t.processBlock (b, m); m.clear(); tail = b.getMagnitude (0, 512); }
+          check (tail < 1.0e-3f, "note-off releases a transposed note"); }
+        setP (t, "master_transpose", 0.f);
+
+        const auto c = hear (t, 69);
+        check (c.peakL > 0.05f && std::abs (c.peakL - c.peakR) < 1.0e-4f, "pan centre: both channels equal (same level as before)");
+        setP (t, "layer2_pan", -50.f);
+        const auto l = hear (t, 69);
+        check (l.peakL > 0.05f && l.peakR < 1.0e-4f, "pan hard left: right channel silent");
+        setP (t, "layer2_pan", 50.f);
+        const auto r = hear (t, 69);
+        check (r.peakR > 0.05f && r.peakL < 1.0e-4f, "pan hard right: left channel silent");
+        setP (t, "layer2_pan", -25.f);
+        const auto h2 = hear (t, 69);
+        check (h2.peakL > h2.peakR * 1.5f && h2.peakR > 0.01f, "pan half left: right channel quieter");
+        setP (t, "layer2_pan", 0.f);
+
+        // pans are per layer: layer 3 on the right while layer 2 stays centred
+        setP (t, "layer3_on", 1.f); setP (t, "layer2_on", 0.f);
+        t.setEditLayer (2); t.loadVoice (1);
+        setP (t, "layer3_pan", 50.f);
+        playNote (t, 69, 4);
+        const auto l3 = hear (t, 69);
+        check (l3.peakR > 0.05f && l3.peakL < 1.0e-4f, "layer 3 has its own pan");
+    }
+
+
+    // sessions saved before pan / transpose existed still load, with the new parameters at their defaults
+    {
+        auto st = p.apvts.copyState();
+        for (auto id : { "layer1_pan", "layer2_pan", "layer3_pan", "layer1_transpose", "layer2_transpose", "layer3_transpose", "master_transpose" })
+        {
+            auto c = st.getChildWithProperty ("id", id);
+            if (c.isValid()) st.removeChild (c, nullptr);
+        }
+        Fm6Processor old;
+        old.apvts.replaceState (st);
+        check (juce::roundToInt (old.apvts.getRawParameterValue ("master_transpose")->load()) == 0
+               && juce::roundToInt (old.apvts.getRawParameterValue ("layer2_pan")->load()) == 0, "state without the new parameters loads with defaults");
+    }
 
     // state round trip
     setP (p, "layer1_on", 1.f); setP (p, "layer2_on", 1.f);

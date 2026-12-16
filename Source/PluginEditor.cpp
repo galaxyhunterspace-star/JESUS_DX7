@@ -352,8 +352,10 @@ Fm6Editor::Fm6Editor (Fm6Processor& p)
     // ---- global knobs
     const std::pair<const char*, const char*> gs[] = { { "algorithm", "Algorithm" }, { "feedback", "Feedback" }, { "lfo_speed", "LFO Speed" },
         { "lfo_delay", "LFO Delay" }, { "lfo_pmd", "LFO PMD" }, { "lfo_amd", "LFO AMD" }, { "lfo_wave", "LFO Wave" },
-        { "pms", "Pitch Mod" }, { "transpose", "Transpose" } };
+        { "pms", "Pitch Mod" } };
     for (auto& g : gs) globalKnobs.push_back (makeKnob (g.first, g.second));
+    // global transpose (all layers, in semitones); the voice's own transpose stays on the TRANSPOSE parameter button
+    globalKnobs.push_back (makeKnob ("master_transpose", "Transpose", juce::Slider::RotaryHorizontalVerticalDrag, false));
     const std::pair<const char*, const char*> es[] = { { "cutoff", "Cutoff" }, { "reso", "Resonance" }, { "chorus", "Chorus" },
         { "reverb", "Reverb" }, { "bend", "Bend Range" } };
     for (auto& e : es) extraKnobs.push_back (makeKnob (e.first, e.second, juce::Slider::RotaryHorizontalVerticalDrag, false));
@@ -381,6 +383,18 @@ Fm6Editor::Fm6Editor (Fm6Processor& p)
         layerVolAtt[i] = std::make_unique<juce::SliderParameterAttachment> (*proc.apvts.getParameter (Fm6::layerVolId (i)), layerVol[i]);
         layerVol[i].setDoubleClickReturnValue (true, 0.0);
         content.addAndMakeVisible (layerVol[i]);
+
+        for (auto* s : { &layerPan[i], &layerTrans[i] })
+        {
+            s->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+            s->setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+            s->setPopupDisplayEnabled (true, true, nullptr);
+            content.addAndMakeVisible (*s);
+        }
+        layerPanAtt[i]   = std::make_unique<juce::SliderParameterAttachment> (*proc.apvts.getParameter (Fm6::layerPanId (i)), layerPan[i]);
+        layerTransAtt[i] = std::make_unique<juce::SliderParameterAttachment> (*proc.apvts.getParameter (Fm6::layerTransId (i)), layerTrans[i]);
+        layerPan[i].setDoubleClickReturnValue (true, 0.0);
+        layerTrans[i].setDoubleClickReturnValue (true, 0.0);
     }
     updateLayerButtons();
 
@@ -662,7 +676,10 @@ void Fm6Editor::paintContent (juce::Graphics& g)
     // ---- layer knob captions
     g.setFont (sans (8.f)); g.setColour (juce::Colour (0xffd8d5c9));
     for (int i = 0; i < 3; ++i)
-        g.drawText ("LEVEL", layerVol[i].getX() - 6, layerVol[i].getBottom() - 1, layerVol[i].getWidth() + 12, 10, juce::Justification::centred);
+    {
+        auto cap = [&] (juce::Slider& s, const char* t) { g.drawText (t, s.getX() - 4, s.getBottom() - 1, s.getWidth() + 8, 10, juce::Justification::centred); };
+        cap (layerVol[i], "LEVEL"); cap (layerPan[i], "PAN"); cap (layerTrans[i], "TRANSP");
+    }
 
     // ---- labels above the number buttons (positions come from the buttons themselves)
     g.setFont (sans (8.5f)); g.setColour (juce::Colour (0xffd8d5c9));
@@ -702,12 +719,14 @@ void Fm6Editor::layoutContent()
 
     btnVoice.setBounds (342, 237 + py, 87, 23);       btnEdit.setBounds (435, 237 + py, 54, 23);
     btnMixer.setBounds (495, 237 + py, 55, 23);
-    for (int i = 0; i < 3; ++i)   // layer row above the buttons: LAYER n | ON | level knob
+    for (int i = 0; i < 3; ++i)   // layer row above the buttons: LAYER n + ON, then LEVEL | PAN | TRANSPOSE knobs
     {
-        const int x = 342 + i * 152;
-        layerBtn[i].setBounds (x, 195 + py, 66, 24);
-        layerOn[i].setBounds (x + 71, 195 + py, 42, 24);
-        layerVol[i].setBounds (x + 116, 188 + py, 30, 30);
+        const int x = 238 + i * 184;
+        layerBtn[i].setBounds (x, 190 + py, 58, 22);
+        layerOn[i].setBounds (x, 214 + py, 58, 20);
+        layerVol[i].setBounds (x + 62, 188 + py, 32, 30);
+        layerPan[i].setBounds (x + 102, 188 + py, 32, 30);
+        layerTrans[i].setBounds (x + 142, 188 + py, 32, 30);
     }
     btnLoad.setBounds (556, 237 + py, 66, 23);        btnSave.setBounds (628, 237 + py, 66, 23);
     for (int i = 0; i < 6; ++i) opBtn[i].setBounds (342 + juce::roundToInt ((float) i * 59.6f), 268 + py, 54, 23);

@@ -25,6 +25,8 @@ namespace Fm6
     { return (id.startsWith ("l2_") || id.startsWith ("l3_")) ? id.substring (3) : id; }
     inline juce::String layerOnId (int layer)  { return "layer" + juce::String (layer + 1) + "_on"; }
     inline juce::String layerVolId (int layer) { return "layer" + juce::String (layer + 1) + "_vol"; }
+    inline juce::String layerPanId (int layer) { return "layer" + juce::String (layer + 1) + "_pan"; }         // -50 (L) .. +50 (R)
+    inline juce::String layerTransId (int layer) { return "layer" + juce::String (layer + 1) + "_transpose"; } // semitones, -24 .. +24
 
     inline std::vector<PDef> buildTable (int layer)
     {

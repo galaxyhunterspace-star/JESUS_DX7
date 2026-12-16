@@ -77,6 +77,8 @@ private:
     juce::Slider layerVol[3];
     std::unique_ptr<juce::ButtonParameterAttachment> layerOnAtt[3];
     std::unique_ptr<juce::SliderParameterAttachment> layerVolAtt[3];
+    juce::Slider layerPan[3], layerTrans[3];                      // per-layer pan and transpose knobs
+    std::unique_ptr<juce::SliderParameterAttachment> layerPanAtt[3], layerTransAtt[3];
     void chooseFile (bool save);
     void askName();
 

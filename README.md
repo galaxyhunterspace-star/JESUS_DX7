@@ -12,12 +12,15 @@ DX7-style front panel and extra controls.
 * **Front panel:** 2x16 LCD, VOICE SELECT / EDIT modes, OP 1–6 select, 32 numbered parameter buttons
   (press an EG RATE / EG LEVEL / PEG button again to step R1..R4 / L1..L4), DATA ENTRY slider, -1/+1 buttons, volume slider.
 * **Extra controls:** per-operator mixer (ON, EG R1-R4/L1-L4 sliders, Level, Coarse, Fine, Detune, Velocity, Rate scaling),
-  global knobs (Algorithm, Feedback, LFO, Pitch mod sens, Transpose), plus Filter cutoff/resonance, Chorus, Reverb, Bend range.
-* **Layers (3):** LAYER 1 / 2 / 3, each with its own complete voice, an ON switch and a LEVEL knob. Play one, two or all
+  global knobs (Algorithm, Feedback, LFO, Pitch mod sens), a master Transpose knob (-24 .. +24 semitones, all layers), plus Filter cutoff/resonance, Chorus, Reverb, Bend range.
+* **Layers (3):** LAYER 1 / 2 / 3, each with its own complete voice, an ON switch and LEVEL, PAN and TRANSP knobs
+  (pan: L50 .. C .. R50; transpose: -24 .. +24 semitones per layer). Play one, two or all
   three sounds at once. The LAYER buttons choose which layer the front panel edits (voice select, EDIT buttons, operator
-  mixer, global knobs); the ON switch and LEVEL knob work on their own layer. Layer 1 keeps the original parameter ids,
+  mixer, global knobs); the ON switch and the LEVEL / PAN / TRANSP knobs work on their own layer. Layer 1 keeps the original parameter ids,
   layers 2 and 3 use the prefixes `l2_` / `l3_`. Sound banks (.syx) are shared by the layers; each layer picks its own voice.
 * Loads/saves standard DX7 32-voice SysEx banks (`.syx`); STORE writes the edit voice into the current slot; NAME renames it.
+* Transpose: the master knob, each layer's TRANSP knob and the voice's own TRANSPOSE parameter (button 29, as on the DX7) add up.
+  They apply to notes played after the change.
 * Everything is host-automatable; the bank is saved with the project.
 
 ## Build
