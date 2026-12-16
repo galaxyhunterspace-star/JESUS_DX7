@@ -2,11 +2,30 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 
+// One look of the panel. All colours are ARGB.
+struct Fm6Skin
+{
+    const char* name;
+    int knobStyle;                       // 0 = metal skirt, 1 = knurled, 2 = flat with glowing arc
+    float corner;                        // button corner radius
+    bool wood;                           // side cheeks: wood grain or brushed metal
+    juce::uint32 sideDark, sideLight, sideStreak;
+    juce::uint32 back, plateTop, plateBottom, bandTop, bandBottom;
+    juce::uint32 text, accent, badge;
+    juce::uint32 ringLight, ringDark, capLight, capDark, pointer;
+    juce::uint32 faderLight, faderDark;
+    juce::uint32 lcdBg, lcdFg;
+    juce::uint32 voice, edit, mixer, load, save, op, big, num, buttonText, numText;
+};
+
 // Yamaha-style FM6 look: coloured membrane buttons with LEDs, dotted-ring knobs, fader caps, wheels
 class Fm6LookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     Fm6LookAndFeel() = default;
+    static constexpr int kSkins = 6;
+    static const Fm6Skin skins[kSkins];
+    const Fm6Skin* skin = &skins[0];
     void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos,
                            float rotaryStartAngle, float rotaryEndAngle, juce::Slider&) override;
     void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos,
@@ -121,6 +140,10 @@ private:
     juce::ToggleButton pingPongBtn { "PING-PONG" };
     std::unique_ptr<juce::ButtonParameterAttachment> pingPongAtt;
     void updateTopVisibility();
+    // skins: CHANGE SKIN steps through them; the choice is stored with the plugin state
+    juce::TextButton btnSkin { "CHANGE SKIN" };
+    int skinIndex = 0;
+    void applySkin (int index);
     juce::TextButton btnMixer { "MIXER" };
     bool showMixer = false;
     void setMixerVisible (bool);

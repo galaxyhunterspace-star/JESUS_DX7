@@ -257,6 +257,25 @@ int main()
     editOut.deleteFile();
     juce::FileOutputStream editStream (editOut);
     juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds()), editStream);
+    for (int k = 1; k < 6; ++k)          // one picture per skin
+    {
+        for (auto* c : ed->getChildComponent (0)->getChildren())
+            if (auto* btn = dynamic_cast<juce::TextButton*> (c); btn != nullptr && btn->getButtonText() == "CHANGE SKIN")
+                btn->onClick();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+        juce::File skinOut ("/tmp/skin" + juce::String (k) + ".png");
+        skinOut.deleteFile();
+        juce::FileOutputStream skinStream (skinOut);
+        juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds()), skinStream);
+    }
+    {
+        juce::MemoryBlock saved;
+        p.getStateInformation (saved);
+        Fm6Processor r;
+        r.setStateInformation (saved.getData(), (int) saved.getSize());
+        const bool ok = (int) r.apvts.state.getProperty ("skin", 0) == 5;
+        std::printf ("%s  chosen skin is stored with the state\n", ok ? "OK  " : "FAIL");
+    }
     ed.reset();
     return fails == 0 ? 0 : 1;
 }

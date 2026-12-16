@@ -29,16 +29,17 @@ namespace
     constexpr int kFxW = 495;
 
     // walnut side cheek, rounded across its width, with grain and two brass screws
-    void drawWoodCheek (juce::Graphics& g, juce::Rectangle<float> r)
+    void drawCheek (juce::Graphics& g, juce::Rectangle<float> r, const Fm6Skin& sk)
     {
-        juce::ColourGradient body (juce::Colour (0xff3a1c0c), r.getX(), 0.f, juce::Colour (0xff2c1408), r.getRight(), 0.f, false);
-        body.addColour (0.22, juce::Colour (0xff8a4f27));
-        body.addColour (0.55, juce::Colour (0xff6e3a1b));
+        const juce::Colour dark (sk.sideDark), light (sk.sideLight);
+        juce::ColourGradient body (dark.brighter (0.15f), r.getX(), 0.f, dark, r.getRight(), 0.f, false);
+        body.addColour (0.22, light);
+        body.addColour (0.55, light.interpolatedWith (dark, 0.3f));
         g.setGradientFill (body);
         g.fillRect (r);
 
         juce::Random rnd (7);
-        for (int i = 0; i < 46; ++i)
+        for (int i = 0; i < (sk.wood ? 46 : 0); ++i)
         {
             const float x = r.getX() + rnd.nextFloat() * r.getWidth();
             const float sway = 2.f + rnd.nextFloat() * 5.f, y0 = r.getY() + rnd.nextFloat() * r.getHeight() - 100.f;
@@ -46,10 +47,16 @@ namespace
             juce::Path p;
             p.startNewSubPath (x, y0);
             p.cubicTo (x + sway, y0 + len * 0.33f, x - sway, y0 + len * 0.66f, x + sway * 0.5f, y0 + len);
-            g.setColour ((i % 3 == 0 ? juce::Colour (0xffd29560) : juce::Colour (0xff1e0b03)).withAlpha (0.18f + rnd.nextFloat() * 0.22f));
+            g.setColour ((i % 3 == 0 ? juce::Colour (sk.sideStreak) : dark.darker (0.5f)).withAlpha (0.18f + rnd.nextFloat() * 0.22f));
             g.strokePath (p, juce::PathStrokeType (0.5f + rnd.nextFloat() * 1.4f));
         }
-        g.setColour (juce::Colour (0x55ffd9a8)); g.fillRect (r.getX() + 2.f, r.getY(), 1.5f, r.getHeight());
+        if (! sk.wood)                       // brushed metal
+        {
+            g.setColour (juce::Colour (sk.sideStreak).withAlpha (0.1f));
+            for (float y = r.getY(); y < r.getBottom(); y += 2.f + rnd.nextFloat() * 3.f)
+                g.fillRect (r.getX(), y, r.getWidth(), 0.8f);
+        }
+        g.setColour (juce::Colour (sk.sideStreak).withAlpha (0.35f)); g.fillRect (r.getX() + 2.f, r.getY(), 1.5f, r.getHeight());
         g.setColour (juce::Colours::black.withAlpha (0.6f));
         g.fillRect (r.getX(), r.getY(), 1.5f, r.getHeight());
         g.fillRect (r.getRight() - 2.f, r.getY(), 2.f, r.getHeight());
@@ -65,11 +72,11 @@ namespace
     }
 
     // raised, brushed-metal module plate
-    void drawPlate (juce::Graphics& g, juce::Rectangle<float> r)
+    void drawPlate (juce::Graphics& g, juce::Rectangle<float> r, const Fm6Skin& sk)
     {
         g.setColour (juce::Colours::black.withAlpha (0.55f));
         g.fillRoundedRectangle (r.translated (0.f, 3.f), 6.f);
-        juce::ColourGradient gr (juce::Colour (0xff2d2e34), 0.f, r.getY(), juce::Colour (0xff151619), 0.f, r.getBottom(), false);
+        juce::ColourGradient gr (juce::Colour (sk.plateTop), 0.f, r.getY(), juce::Colour (sk.plateBottom), 0.f, r.getBottom(), false);
         g.setGradientFill (gr);
         g.fillRoundedRectangle (r, 6.f);
         g.setColour (juce::Colours::white.withAlpha (0.025f));
@@ -81,6 +88,39 @@ namespace
         g.drawRoundedRectangle (r.reduced (0.5f), 6.f, 1.4f);
     }
 }
+
+// ---------------------------------------------------------------- Skins
+const Fm6Skin Fm6LookAndFeel::skins[Fm6LookAndFeel::kSkins] = {
+    { "WALNUT", 0, 3.5f, true,   0xff2c1408, 0xff8a4f27, 0xffd29560,
+      0xff0e0e10, 0xff2d2e34, 0xff151619, 0xff252529, 0xff141417,
+      0xffe9e6dc, 0xfff08a24, 0xffffffff,
+      0xffd7d9de, 0xff2a2b30, 0xff6b6d75, 0xff101113, 0xfff1eee2,  0xffe4e6ea, 0xff6d6f76,  0xffa9bd6a, 0xff1d2410,
+      0xffa23b31, 0xff256843, 0xff24736e, 0xff38609d, 0xffa76028, 0xff2e5575, 0xff1d7361, 0xff1f8a72, 0xfff1eee2, 0xff04130f },
+    { "SILVER", 1, 2.f, false,   0xff6f737b, 0xffd9dce2, 0xffffffff,
+      0xff8d9097, 0xffdfe1e5, 0xffaeb1b8, 0xffd2d4d9, 0xffa6a9b0,
+      0xff15161a, 0xff0b4f9c, 0xff23252b,
+      0xff5a5c63, 0xff08090b, 0xff44464d, 0xff0a0b0d, 0xffffffff,  0xff55575e, 0xff141519,  0xff9fc7e8, 0xff06233d,
+      0xffb8402f, 0xff3d434d, 0xff3d434d, 0xff2f5f9e, 0xffb06a22, 0xff50575f, 0xff3d434d, 0xffe9e7e0, 0xffffffff, 0xff15161a },
+    { "MIDNIGHT", 2, 9.f, false,  0xff05070d, 0xff252e48, 0xff6f86c0,
+      0xff060a14, 0xff16213c, 0xff0b1124, 0xff131c34, 0xff090e1d,
+      0xffd8e6ff, 0xff27d3ff, 0xffbfefff,
+      0xff2b3a63, 0xff0a1022, 0xff1d2a4d, 0xff070b17, 0xffdff8ff,  0xff8fe9ff, 0xff14699a,  0xff0a2f52, 0xff8fe9ff,
+      0xff3a3f7a, 0xff14648a, 0xff1d4f7d, 0xff25447e, 0xff4a3b80, 0xff1b355f, 0xff174d6e, 0xff1c3b66, 0xffe6f6ff, 0xffe6f6ff },
+    { "VINTAGE", 1, 1.5f, true,  0xff8a5a28, 0xffe0b473, 0xfffff0c8,
+      0xff6b5a43, 0xffefe4c9, 0xffd3c29d, 0xffe6d9b9, 0xffc9b791,
+      0xff33200f, 0xff9a3412, 0xff4a2a12,
+      0xff7a4a2c, 0xff1e0e06, 0xff5a3420, 0xff1a0b04, 0xfffff3d6,  0xfff6ead0, 0xff9c8460,  0xffffb648, 0xff3a1c00,
+      0xff9a3b24, 0xff6b6b2f, 0xff3f6b62, 0xff46617a, 0xffb0702a, 0xff7a5638, 0xff6d4a30, 0xfff3ead2, 0xfffff6e0, 0xff33200f },
+    { "CARBON RED", 0, 2.f, false, 0xff050505, 0xff2e2e30, 0xff77777c,
+      0xff070707, 0xff1d1d1f, 0xff0a0a0b, 0xff19191b, 0xff0b0b0c,
+      0xfff2f2f2, 0xffff3b30, 0xffff5a50,
+      0xffffffff, 0xff55575c, 0xffd9dbe0, 0xff74767d, 0xffd10f06,  0xffff6a60, 0xff7a0a04,  0xff2a0503, 0xffff5448,
+      0xffb51d14, 0xff33343a, 0xff33343a, 0xff33343a, 0xffb51d14, 0xff2a2b30, 0xffb51d14, 0xff3a3b42, 0xffffffff, 0xffffffff },
+    { "NEON", 2, 11.f, false,     0xff12051f, 0xff4a1d6e, 0xffd46bff,
+      0xff0b0514, 0xff241038, 0xff12071f, 0xff1e0d30, 0xff10061c,
+      0xfff6e9ff, 0xffff3fd0, 0xffffa6ec,
+      0xff52207a, 0xff17082a, 0xff2d1248, 0xff0d0418, 0xff5dffe9,  0xffff9be8, 0xff8a1f74,  0xff14062a, 0xff5dffe9,
+      0xffb01f8a, 0xff6a2bbd, 0xff3b47c4, 0xff1776b8, 0xffc4376a, 0xff4a2a85, 0xff8c239f, 0xff3d1b66, 0xffffffff, 0xff5dffe9 } };
 
 // ---------------------------------------------------------------- Keyboard
 void Fm6Keyboard::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<float> a, bool isDown, bool isOver,
@@ -156,30 +196,57 @@ void Fm6LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, i
     for (int i = 0; i <= 10; ++i)
     {
         const float t = (float) i / 10.f, a = a0 + t * (a1 - a0);
-        g.setColour (t <= pos + 0.001f ? kOrange : kTick.withAlpha (0.6f));
+        g.setColour (t <= pos + 0.001f ? juce::Colour (skin->accent) : juce::Colour (skin->text).withAlpha (0.3f));
         g.drawLine (juce::Line<float> (c.getPointOnCircumference (radius, a),
                                        c.getPointOnCircumference (radius - 2.2f, a)), i % 5 == 0 ? 1.8f : 1.1f);
     }
 
     const float kr = radius * 0.8f;
+    if (skin->knobStyle == 2)          // flat cap inside a glowing value arc
+    {
+        auto arc = [&] (float to, juce::Colour col, float width)
+        {
+            juce::Path p;
+            p.addCentredArc (c.x, c.y, kr, kr, 0.f, a0, to, true);
+            g.setColour (col);
+            g.strokePath (p, juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        };
+        arc (a1, juce::Colour (skin->ringDark), kr * 0.2f);
+        arc (angle, juce::Colour (skin->accent).withAlpha (0.3f), kr * 0.36f);
+        arc (angle, juce::Colour (skin->accent), kr * 0.17f);
+        const float fr = kr * 0.76f;
+        g.setColour (juce::Colours::black.withAlpha (0.5f)); g.fillEllipse (circle (fr, kr * 0.12f));
+        juce::ColourGradient flat (juce::Colour (skin->capLight), c.x, c.y - fr, juce::Colour (skin->capDark), c.x, c.y + fr, false);
+        g.setGradientFill (flat); g.fillEllipse (circle (fr, 0.f));
+        g.setColour (juce::Colour (skin->pointer));
+        const float dot = juce::jmax (2.6f, kr * 0.18f);
+        g.fillEllipse (juce::Rectangle<float> (dot, dot).withCentre (c.getPointOnCircumference (fr * 0.66f, angle)));
+        return;
+    }
     g.setColour (juce::Colours::black.withAlpha (0.25f)); g.fillEllipse (circle (kr * 1.04f, kr * 0.26f));   // drop shadow
     g.setColour (juce::Colours::black.withAlpha (0.45f)); g.fillEllipse (circle (kr, kr * 0.15f));
     // metal skirt
-    juce::ColourGradient ring (juce::Colour (0xffd7d9de), c.x - kr * 0.7f, c.y - kr * 0.8f,
-                               juce::Colour (0xff2a2b30), c.x + kr * 0.7f, c.y + kr * 0.8f, false);
-    ring.addColour (0.5, juce::Colour (0xff6e7077));
-    g.setGradientFill (ring); g.fillEllipse (circle (kr, 0.f));
-    g.setColour (juce::Colour (0xff050506)); g.drawEllipse (circle (kr, 0.f), 1.f);
+    juce::ColourGradient ring (juce::Colour (skin->ringLight), c.x - kr * 0.7f, c.y - kr * 0.8f,
+                               juce::Colour (skin->ringDark), c.x + kr * 0.7f, c.y + kr * 0.8f, false);
+    g.setGradientFill (ring);
+    if (skin->knobStyle == 1)          // knurled (scalloped) grip
+    {
+        juce::Path grip;
+        grip.addStar (c, 16, kr * 0.9f, kr * 1.04f, angle);
+        g.fillPath (grip);
+    }
+    else g.fillEllipse (circle (kr, 0.f));
+    if (skin->knobStyle == 0) { g.setColour (juce::Colour (0xff050506)); g.drawEllipse (circle (kr, 0.f), 1.f); }
     // raised black cap with a highlight
     const float cr = kr * 0.74f, lift = -kr * 0.07f;
     g.setColour (juce::Colours::black.withAlpha (0.7f)); g.fillEllipse (circle (cr * 1.04f, kr * 0.07f));
-    juce::ColourGradient cap (juce::Colour (0xff6b6d75), c.x - cr * 0.45f, c.y - cr * 0.65f + lift,
-                              juce::Colour (0xff101113), c.x + cr * 0.7f, c.y + cr + lift, true);
+    juce::ColourGradient cap (juce::Colour (skin->capLight), c.x - cr * 0.45f, c.y - cr * 0.65f + lift,
+                              juce::Colour (skin->capDark), c.x + cr * 0.7f, c.y + cr + lift, true);
     g.setGradientFill (cap); g.fillEllipse (circle (cr, lift));
     g.setColour (juce::Colours::white.withAlpha (0.18f)); g.drawEllipse (circle (cr - 0.6f, lift), 0.8f);
 
     const auto pc = c.translated (0.f, lift);
-    g.setColour (kCream);
+    g.setColour (juce::Colour (skin->pointer));
     g.drawLine (juce::Line<float> (pc.getPointOnCircumference (cr * 0.25f, angle),
                                    pc.getPointOnCircumference (cr * 0.94f, angle)), juce::jmax (1.8f, kr * 0.11f));
 }
@@ -232,9 +299,9 @@ void Fm6LookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w, i
     g.fillRoundedRectangle (cap.translated (1.f, depth + 2.f), 3.f);
     g.setColour (juce::Colour (0xff3a3b41));
     g.fillRoundedRectangle (cap.translated (0.f, depth), 3.f);
-    juce::ColourGradient cg (juce::Colour (0xffe4e6ea), 0.f, cap.getY(), juce::Colour (0xffa9abb2), 0.f, cap.getBottom(), false);
-    cg.addColour (0.45, juce::Colour (0xff6d6f76));
-    cg.addColour (0.55, juce::Colour (0xffd0d2d8));
+    juce::ColourGradient cg (juce::Colour (skin->faderLight), 0.f, cap.getY(), juce::Colour (skin->faderLight).darker (0.3f), 0.f, cap.getBottom(), false);
+    cg.addColour (0.45, juce::Colour (skin->faderDark));
+    cg.addColour (0.55, juce::Colour (skin->faderLight).darker (0.08f));
     g.setGradientFill (cg);
     g.fillRoundedRectangle (cap, 3.f);
     g.setColour (juce::Colour (0xff17181b));
@@ -249,7 +316,7 @@ void Fm6LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, c
 {
     auto r = b.getLocalBounds().toFloat().reduced (1.f);
     const bool big = (bool) b.getProperties() [juce::Identifier ("big")];
-    const float cr = big ? 5.f : 3.5f;
+    const float cr = juce::jmin (skin->corner + (big ? 1.5f : 0.f), r.getHeight() * 0.4f);
     const float depth = big ? 5.f : 3.f;
     auto base = b.findColour (juce::TextButton::buttonColourId);
     if (highlighted) base = base.brighter (0.12f);
@@ -269,7 +336,7 @@ void Fm6LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, c
 
     if (b.getToggleState() && ! big)   // LED bar on the top edge
     {
-        auto led = b.findColour (juce::TextButton::buttonOnColourId);
+        auto led = juce::Colour (skin->knobStyle == 2 ? skin->pointer : 0xffe6ffb0);
         const float bw = r.getHeight() < 20.f ? r.getWidth() * 0.42f : juce::jmax (4.f, r.getWidth() - 14.f);
         auto bar = juce::Rectangle<float> (face.getCentreX() - bw * 0.5f, face.getY() + 1.5f, bw, 2.f);
         g.setColour (led.withAlpha (0.35f));
@@ -361,8 +428,9 @@ Fm6Editor::Fm6Editor (Fm6Processor& p)
     styleBtn (btnLoad, kLoadBtn);  styleBtn (btnFx, kMixBtn);  styleBtn (btnSave, kSaveBtn);
     styleBtn (btnMinus, kBigBtn);  styleBtn (btnPlus, kBigBtn);
     for (auto* b : { &btnMinus, &btnPlus }) b->getProperties().set (juce::Identifier ("big"), true);
-    for (auto* b : { &btnVoice, &btnEdit, &btnLoad, &btnSave, &btnMinus, &btnPlus, &btnMixer, &btnFx }) content.addAndMakeVisible (*b);
+    for (auto* b : { &btnVoice, &btnEdit, &btnLoad, &btnSave, &btnMinus, &btnPlus, &btnMixer, &btnFx, &btnSkin }) content.addAndMakeVisible (*b);
     btnMixer.onClick = [this] { setMixerVisible (! showMixer); };
+    btnSkin.onClick = [this] { applySkin ((skinIndex + 1) % Fm6LookAndFeel::kSkins); };
     btnFx.onClick = [this]
     {
         showFx = ! (showFx && showMixer);          // opens the top section if it is collapsed
@@ -534,6 +602,7 @@ Fm6Editor::Fm6Editor (Fm6Processor& p)
     addAndMakeVisible (content);
     setResizable (true, true);   // drag the bottom-right corner; aspect ratio is kept
     setMixerVisible (true);
+    applySkin ((int) proc.apvts.state.getProperty ("skin", 0));
     startTimerHz (20);
 }
 
@@ -560,6 +629,45 @@ void Fm6Editor::rebindLayer()
     lfoSyncAtt.reset(); lfoSyncAtt = std::make_unique<juce::ButtonParameterAttachment> (param (p + "lfo_sync"), lfoSyncBtn);
     updateLayerButtons();
     configureDataSlider();
+}
+
+void Fm6Editor::applySkin (int index)
+{
+    skinIndex = juce::jlimit (0, Fm6LookAndFeel::kSkins - 1, index);
+    proc.apvts.state.setProperty ("skin", skinIndex, nullptr);
+    const auto& sk = Fm6LookAndFeel::skins[skinIndex];
+    lnf.skin = &sk;
+
+    auto paintBtn = [&sk] (juce::TextButton& b, juce::uint32 c, juce::uint32 t)
+    {
+        b.setColour (juce::TextButton::buttonColourId, juce::Colour (c));
+        b.setColour (juce::TextButton::textColourOffId, juce::Colour (t));
+        b.setColour (juce::TextButton::textColourOnId, juce::Colour (t));
+    };
+    const std::pair<juce::TextButton*, juce::uint32> bs[] = { { &btnVoice, sk.voice }, { &btnEdit, sk.edit }, { &btnMixer, sk.mixer },
+        { &btnFx, sk.mixer }, { &btnSkin, sk.save }, { &btnLoad, sk.load }, { &btnSave, sk.save },
+        { &btnMinus, sk.big }, { &btnPlus, sk.big } };
+    for (auto& b : bs) paintBtn (*b.first, b.second, sk.buttonText);
+    for (auto& b : opBtn)    paintBtn (b, sk.op, sk.buttonText);
+    for (auto& b : layerBtn) paintBtn (b, sk.edit, sk.buttonText);
+    for (auto& b : numBtn)   paintBtn (b, sk.num, sk.numText);
+
+    const juce::Colour text (sk.text), accent (sk.accent);
+    for (auto* child : content.getChildren())
+    {
+        if (auto* k = dynamic_cast<Knob*> (child))
+        {
+            k->l.setColour (juce::Label::textColourId, text);
+            k->s.setColour (juce::Slider::textBoxTextColourId, accent);
+            k->s.lookAndFeelChanged();
+        }
+        else if (auto* l = dynamic_cast<juce::Label*> (child))        l->setColour (juce::Label::textColourId, text);
+        else if (auto* t = dynamic_cast<juce::ToggleButton*> (child)) t->setColour (juce::ToggleButton::textColourId, text);
+    }
+    for (auto& c : cols) c.title.setColour (juce::Label::textColourId, accent);
+    keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, accent.withAlpha (0.55f));
+    content.repaint();
+    repaint();
 }
 
 void Fm6Editor::updateTopVisibility()
@@ -702,6 +810,8 @@ void Fm6Editor::refreshLcd()
 
 void Fm6Editor::timerCallback()
 {
+    // the host may restore another skin while the window is open
+    if (const int k = proc.apvts.state.getProperty ("skin", 0); k != skinIndex) applySkin (k);
     if (selParam != nullptr && ! dataSlider.isMouseButtonDown())
         dataSlider.setValue (selParam->convertFrom0to1 (selParam->getValue()), juce::dontSendNotification);
     const auto before = lcd1 + lcd2;
@@ -732,8 +842,8 @@ void Fm6Editor::paint (juce::Graphics& g)
     // wooden side cheeks: the margin outside the panel plus its 24 px edge strip (left unpainted by the panel)
     g.addTransform (juce::AffineTransform::scale (scale));
     const float h = (float) getHeight() / scale, w = (float) (kSide + 24);
-    drawWoodCheek (g, { 0.f, 0.f, w, h });
-    drawWoodCheek (g, { (float) kFullW - w, 0.f, w, h });
+    drawCheek (g, { 0.f, 0.f, w, h }, *lnf.skin);
+    drawCheek (g, { (float) kFullW - w, 0.f, w, h }, *lnf.skin);
 }
 
 void Fm6Editor::resized()
@@ -747,8 +857,10 @@ void Fm6Editor::resized()
 void Fm6Editor::paintContent (juce::Graphics& g)
 {
     const int W = kW;
+    const auto& sk = *lnf.skin;
+    const juce::Colour text (sk.text), back (sk.back);
     const int py = showMixer ? 0 : -kTopH;   // when the top section is collapsed everything moves up
-    g.setColour (juce::Colour (0xff0e0e10));
+    g.setColour (back);
     g.fillRect (24, 0, W - 48, kH);
 
     g.saveState();
@@ -757,20 +869,20 @@ void Fm6Editor::paintContent (juce::Graphics& g)
     // ---- top section: logo, global knobs box and the six operator modules
     if (showMixer)
     {
-        juce::ColourGradient tg (juce::Colour (0xff18181b), 0.f, 0.f, juce::Colour (0xff0d0d0f), 0.f, (float) kTopH, false);
+        juce::ColourGradient tg (juce::Colour (sk.bandBottom), 0.f, 0.f, back, 0.f, (float) kTopH, false);
         g.setGradientFill (tg);
         g.fillRect (24, 0, W - 48, kTopH);
 
-        drawPlate (g, { 30.f, 39.f, 369.f, 134.f });
+        drawPlate (g, { 30.f, 39.f, 369.f, 134.f }, sk);
         if (! showFx)
-            for (int i = 0; i < 6; ++i) drawPlate (g, { (float) opX (i), 7.f, 243.f, 168.f });
+            for (int i = 0; i < 6; ++i) drawPlate (g, { (float) opX (i), 7.f, 243.f, 168.f }, sk);
         else
         {
             const char* names[] = { "DELAY", "REVERB", "CHORUS" };
             for (int i = 0; i < 3; ++i)
             {
-                drawPlate (g, { (float) kFxX[i], 7.f, (float) kFxW, 168.f });
-                g.setColour (kOrange); g.setFont (sans (15.f, true));
+                drawPlate (g, { (float) kFxX[i], 7.f, (float) kFxW, 168.f }, sk);
+                g.setColour (juce::Colour (sk.accent)); g.setFont (sans (15.f, true));
                 g.drawText (names[i], kFxX[i] + 16, 13, 160, 18, juce::Justification::centredLeft);
             }
         }
@@ -778,21 +890,21 @@ void Fm6Editor::paintContent (juce::Graphics& g)
         // embossed model badge
         g.setFont (juce::Font (juce::FontOptions (34.f, juce::Font::bold | juce::Font::italic)));
         g.setColour (juce::Colours::black);                      g.drawText ("GH7", 30, 4, 80, 34, juce::Justification::left);
-        g.setColour (juce::Colours::white.withAlpha (0.5f));     g.drawText ("GH7", 28, 1, 80, 34, juce::Justification::left);
-        juce::ColourGradient chrome (juce::Colour (0xffffffff), 0.f, 6.f, juce::Colour (0xffa9abb3), 0.f, 32.f, false);
-        chrome.addColour (0.55, juce::Colour (0xff7e8089));
+        g.setColour (juce::Colours::white.withAlpha (0.35f));    g.drawText ("GH7", 28, 1, 80, 34, juce::Justification::left);
+        juce::ColourGradient chrome (juce::Colour (sk.badge), 0.f, 6.f, juce::Colour (sk.badge).darker (0.25f), 0.f, 32.f, false);
+        chrome.addColour (0.55, juce::Colour (sk.badge).darker (0.45f));
         g.setGradientFill (chrome);                              g.drawText ("GH7", 29, 2, 80, 34, juce::Justification::left);
     }
 
     // ---- middle band (volume / data entry / buttons / LCD / 1-32 buttons), wheels area, keyboard frame
-    juce::ColourGradient mg (juce::Colour (0xff252529), 0.f, 184.f, juce::Colour (0xff141417), 0.f, 344.f, false);
+    juce::ColourGradient mg (juce::Colour (sk.bandTop), 0.f, 184.f, juce::Colour (sk.bandBottom), 0.f, 344.f, false);
     g.setGradientFill (mg);
     g.fillRect (24, 184, W - 48, 160);
-    g.setColour (juce::Colour (0xff2e2e33)); g.fillRect (24, 184, W - 48, 1);
+    g.setColour (juce::Colours::white.withAlpha (0.12f)); g.fillRect (24, 184, W - 48, 1);
     g.setColour (juce::Colour (0xff0a0a0b)); g.fillRect (24, 344, W - 48, 11);
-    g.setColour (juce::Colour (0xff101012)); g.fillRect (24, 355, 230, kH - 355 - 5);                    // wheels area
-    g.setColour (juce::Colour (0xff0a0a0b)); g.fillRect (254 + 1590, 355, W - 24 - (254 + 1590), kH - 355 - 5);   // right of the keys
-    g.setColour (juce::Colour (0xff0f0f11)); g.fillRect (24, kH - 5, W - 48, 5);
+    g.setColour (juce::Colour (sk.bandBottom)); g.fillRect (24, 355, 230, kH - 355 - 5);                    // wheels area
+    g.setColour (back); g.fillRect (254 + 1590, 355, W - 24 - (254 + 1590), kH - 355 - 5);   // right of the keys
+    g.setColour (back); g.fillRect (24, kH - 5, W - 48, 5);
 
     // ---- LCD
     auto lcd = juce::Rectangle<float> (808.f, 236.f, 196.f, 56.f);
@@ -801,11 +913,11 @@ void Fm6Editor::paintContent (juce::Graphics& g)
     g.setColour (juce::Colours::black.withAlpha (0.55f)); g.fillRoundedRectangle (lcd.expanded (8).translated (0.f, 3.f), 7.f);
     g.setGradientFill (frame); g.fillRoundedRectangle (lcd.expanded (8), 7.f);
     g.setColour (juce::Colour (0xff050505)); g.fillRoundedRectangle (lcd.expanded (4), 5.f);
-    g.setColour (kLcdBg); g.fillRoundedRectangle (lcd, 3.f);
-    g.setColour (kLcdFg); g.setFont (mono (14.5f));
+    g.setColour (juce::Colour (sk.lcdBg)); g.fillRoundedRectangle (lcd, 3.f);
+    g.setColour (juce::Colour (sk.lcdFg)); g.setFont (mono (14.5f));
     g.drawText (lcd1.paddedRight (' ', 16), lcd.removeFromTop (28.f).reduced (8, 0).toNearestInt(), juce::Justification::centredLeft);
     g.drawText (lcd2.paddedRight (' ', 16), lcd.reduced (8, 0).toNearestInt(), juce::Justification::centredLeft);
-    g.setColour (kLcdFg.withAlpha (0.07f));
+    g.setColour (juce::Colour (sk.lcdFg).withAlpha (0.07f));
     for (float xx = lcdFull.getX(); xx < lcdFull.getRight(); xx += 3.f)
         g.drawVerticalLine ((int) xx, lcdFull.getY(), lcdFull.getBottom());
     for (float yy = lcdFull.getY(); yy < lcdFull.getBottom(); yy += 3.f)
@@ -817,15 +929,17 @@ void Fm6Editor::paintContent (juce::Graphics& g)
     g.restoreState();
 
     // ---- layer knob captions
-    g.setFont (sans (8.f)); g.setColour (juce::Colour (0xffd8d5c9));
+    g.setFont (sans (8.f)); g.setColour (text);
     for (int i = 0; i < 3; ++i)
     {
         auto cap = [&] (juce::Slider& s, const char* t) { g.drawText (t, s.getX() - 4, s.getBottom() - 1, s.getWidth() + 8, 10, juce::Justification::centred); };
         cap (layerVol[i], "LEVEL"); cap (layerPan[i], "PAN"); cap (layerTrans[i], "TRANSP");
     }
 
+    g.drawText (sk.name, btnSkin.getX() - 4, btnSkin.getBottom() + 4, btnSkin.getWidth() + 8, 14, juce::Justification::centred);
+
     // ---- labels above the number buttons (positions come from the buttons themselves)
-    g.setFont (sans (8.5f)); g.setColour (juce::Colour (0xffd8d5c9));
+    g.setFont (sans (8.5f)); g.setColour (text);
     for (int i = 0; i < 32; ++i)
         g.drawFittedText (slots[i].label, numBtn[i].getX() - 3, numBtn[i].getY() - 24, numBtn[i].getWidth() + 6, 20,
                           juce::Justification::centredBottom, 2, 0.75f);
@@ -876,6 +990,7 @@ void Fm6Editor::layoutContent()
         layerTrans[i].setBounds (x + 142, 188 + py, 32, 30);
     }
     btnFx.setBounds (701, 237 + py, 66, 23);
+    btnSkin.setBounds (1022, 237 + py, 84, 23);
     btnLoad.setBounds (556, 237 + py, 66, 23);        btnSave.setBounds (628, 237 + py, 66, 23);
     for (int i = 0; i < 6; ++i) opBtn[i].setBounds (342 + juce::roundToInt ((float) i * 59.6f), 268 + py, 54, 23);
 
