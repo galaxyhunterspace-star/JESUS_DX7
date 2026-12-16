@@ -12,11 +12,11 @@ FetchContent_Declare(JUCE
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(FM6
-    COMPANY_NAME "FM6"
+    COMPANY_NAME "GH7"
     PLUGIN_MANUFACTURER_CODE Fm6m
     PLUGIN_CODE Fm6a
     FORMATS VST3 Standalone
-    PRODUCT_NAME "FM6"
+    PRODUCT_NAME "GH7"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE

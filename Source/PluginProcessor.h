@@ -9,7 +9,7 @@ class Fm6Processor : public juce::AudioProcessor
 {
 public:
     static constexpr int kLayers = 3;                              // FM layers 1-3
-    static constexpr int kAnalogLayers = 3;                        // analog layers 4-6
+    static constexpr int kAnalogLayers = 4;                        // analog layers 4-7
     static constexpr int kAllLayers = kLayers + kAnalogLayers;
 
     Fm6Processor();
@@ -23,7 +23,7 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "FM6"; }
+    const juce::String getName() const override { return "GH7"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 10.0; }
@@ -66,7 +66,9 @@ private:
 
     Fm6Engine engine[kLayers];
     Analog::Engine analog[kAnalogLayers];
-    struct AnalogPtrs { std::atomic<float> *wave {}, *attack {}, *decay {}, *sustain {}, *release {}, *detune {}, *cutoff {}, *reso {}; };
+    struct AnalogPtrs { std::atomic<float> *wave {}, *attack {}, *decay {}, *sustain {}, *release {}, *detune {}, *cutoff {}, *reso {},
+                               *fenv {}, *fdecay {}, *shape {}, *sub {}, *noise {}, *unison {}, *sync {}, *ring {}, *fm {}, *drift {};
+                        struct { std::atomic<float> *shape {}, *dest {}, *rate {}, *delay {}, *amt {}; } lfo[2]; };
     AnalogPtrs pAnalog[kAnalogLayers];
     std::vector<std::atomic<float>*> paramPtrs[kLayers];
     std::atomic<float> *pMaster {}, *pCutoff {}, *pReso {}, *pChorus {}, *pReverb {}, *pBend {};

@@ -108,21 +108,21 @@ private:
     std::unique_ptr<juce::SliderParameterAttachment> layerVolAtt[kStrips];
     juce::Slider layerPan[kStrips], layerTrans[kStrips];                      // per-layer pan and transpose knobs
     std::unique_ptr<juce::SliderParameterAttachment> layerPanAtt[kStrips], layerTransAtt[kStrips];
-    // ---- analog module: replaces the operator modules while LAYER 4, 5 or 6 is selected
+    // ---- analog panel: replaces the operator modules while LAYER 4..7 is selected (one layer at a time)
     struct AnalogColumn
     {
         juce::Label title;
-        juce::ComboBox wave;
+        juce::ComboBox wave, lfoShape[2], lfoDest[2];
         juce::TextButton prev { "<" }, next { ">" };
-        std::unique_ptr<juce::ComboBoxParameterAttachment> waveAtt;
-        std::vector<std::unique_ptr<Knob>> knobs;   // cutoff, reso, attack, decay, sustain, release, detune
+        std::unique_ptr<juce::ComboBoxParameterAttachment> waveAtt, lfoShapeAtt[2], lfoDestAtt[2];
+        std::vector<std::unique_ptr<Knob>> knobs;   // order: see kAnalogKnobs in the .cpp
     };
     AnalogColumn analogCols[Fm6Processor::kAnalogLayers];
     bool showAnalog = false;
-    int analogSel = 0;                              // 0..2 = layer 4..6
+    int analogSel = 0;                              // 0..3 = layer 4..7
     void openAnalog (int index);
     void closeAnalog();
-    juce::Rectangle<int> waveArea (int index) const;
+    juce::Rectangle<int> waveArea() const;
     void chooseFile (bool save);
     void askName();
 

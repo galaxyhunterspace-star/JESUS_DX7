@@ -236,7 +236,7 @@ int main()
         setP (a, "layer1_on", 0.f);
         check (playNote (a, 60) < 1.0e-4f, "analog layers are off by default");
         auto near = [] (float x, float y) { return std::abs (x - y) < 1.0f; };
-        for (int layer = 4; layer <= 6; ++layer)
+        for (int layer = 4; layer <= 7; ++layer)
         {
             const juce::String n (layer);
             setP (a, "layer" + n + "_on", 1.f);
@@ -268,7 +268,7 @@ int main()
             check (playNote (a, 69) < 1.0e-4f, "analog layer off is silent");
         }
         // each analog layer has its own low-pass
-        for (int layer = 4; layer <= 6; ++layer)
+        for (int layer = 4; layer <= 7; ++layer)
         {
             const juce::String n (layer);
             setP (a, "layer" + n + "_on", 1.f); setP (a, "an" + n + "_wave", (float) Analog::Saw);
@@ -282,6 +282,60 @@ int main()
             setP (a, "an" + n + "_cutoff", 20000.f); setP (a, "an" + n + "_reso", 0.707f);
             setP (a, "layer" + n + "_on", 0.f);
             playNote (a, 69, 60);
+        }
+        // modulation: every control must change the sound, and nothing may blow up
+        {
+            auto render = [] (const std::vector<std::pair<juce::String, float>>& settings)
+            {
+                Fm6Processor d;
+                d.setPlayConfigDetails (0, 2, 44100.0, 512);
+                d.prepareToPlay (44100.0, 512);
+                setP (d, "layer1_on", 0.f); setP (d, "layer7_on", 1.f);
+                for (auto& s : settings) setP (d, s.first, s.second);
+                juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
+                m.addEvent (juce::MidiMessage::noteOn (1, 57, (juce::uint8) 100), 0);
+                std::vector<float> x;
+                for (int i = 0; i < 60; ++i)
+                {
+                    b.clear(); d.processBlock (b, m); m.clear();
+                    x.insert (x.end(), b.getReadPointer (0), b.getReadPointer (0) + 512);
+                }
+                return x;
+            };
+            auto differs = [] (const std::vector<float>& x, const std::vector<float>& y)
+            { float m = 0.f; for (size_t i = 0; i < x.size(); ++i) m = juce::jmax (m, std::abs (x[i] - y[i])); return m > 0.01f; };
+            auto sane = [] (const std::vector<float>& x)
+            { for (float v : x) if (! std::isfinite (v) || std::abs (v) > 2.f) return false; return true; };
+
+            const auto plain = render ({});
+            const std::pair<const char*, float> mods[] = { { "shape", 60.f }, { "sub", 80.f }, { "noise", 50.f }, { "unison", 70.f },
+                { "sync", 60.f }, { "ring", 80.f }, { "fm", 60.f }, { "drift", 100.f } };
+            for (auto& mod : mods)
+            {
+                const auto x = render ({ { "an7_" + juce::String (mod.first), mod.second } });
+                const bool ok = differs (plain, x) && sane (x);
+                std::printf ("%s  modulation control: %s\n", ok ? "OK  " : "FAIL", mod.first);
+                if (! ok) ++fails;
+            }
+            const auto filtered = render ({ { "an7_cutoff", 500.f } });
+            check (differs (filtered, render ({ { "an7_cutoff", 500.f }, { "an7_fenv", 70.f } })), "filter envelope opens the filter");
+            for (int lfo = 1; lfo <= 2; ++lfo)
+                for (int dest = 1; dest < Analog::kNumDests; ++dest)
+                {
+                    const juce::String id = "an7_lfo" + juce::String (lfo) + "_";
+                    const auto base = render ({ { "an7_cutoff", 2000.f } });
+                    const auto x = render ({ { "an7_cutoff", 2000.f }, { id + "dest", (float) dest }, { id + "amt", 80.f }, { id + "rate", 6.f } });
+                    const bool ok = differs (base, x) && sane (x);
+                    if (! ok) std::printf ("      lfo %d -> %s\n", lfo, Analog::lfoDestNames()[dest].toRawUTF8());
+                    check (ok, "LFO destination works");
+                }
+            for (int shape = 0; shape < Analog::kNumLfoShapes; ++shape)
+                check (differs (plain, render ({ { "an7_lfo1_shape", (float) shape }, { "an7_lfo1_dest", (float) Analog::DestPitch },
+                                                 { "an7_lfo1_amt", 60.f } })), "LFO shape works");
+            for (int w = 0; w < Analog::kNumWaves; ++w)
+                check (sane (render ({ { "an7_wave", (float) w }, { "an7_sync", 100.f }, { "an7_fm", 100.f }, { "an7_shape", -100.f },
+                                       { "an7_sub", 100.f }, { "an7_noise", 100.f }, { "an7_unison", 100.f }, { "an7_ring", 100.f },
+                                       { "an7_reso", 10.f }, { "an7_cutoff", 900.f }, { "an7_fenv", 100.f } })), "extreme settings stay finite");
         }
         setP (a, "layer5_on", 1.f); setP (a, "an5_wave", (float) Analog::Organ); setP (a, "an5_release", 1.5f);
         juce::MemoryBlock m;
@@ -321,7 +375,8 @@ int main()
     editOut.deleteFile();
     juce::FileOutputStream editStream (editOut);
     juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds()), editStream);
-    setP (p, "layer4_on", 1.f); setP (p, "an5_wave", (float) Analog::Pulse25); setP (p, "an6_wave", (float) Analog::SuperSaw); setP (p, "an5_cutoff", 1200.f); setP (p, "an5_reso", 4.f);
+    setP (p, "layer4_on", 1.f); setP (p, "an5_wave", (float) Analog::Pulse25); setP (p, "an6_wave", (float) Analog::SuperSaw); setP (p, "an5_cutoff", 1200.f); setP (p, "an5_reso", 4.f); setP (p, "an4_lfo1_dest", 3.f); setP (p, "an4_lfo1_amt", 40.f);
+    setP (p, "an4_cutoff", 1800.f); setP (p, "an4_fenv", 35.f); setP (p, "an4_shape", 40.f); setP (p, "layer7_on", 1.f);
     for (auto* c : ed->getChildComponent (0)->getChildren())
         if (auto* btn = dynamic_cast<juce::TextButton*> (c); btn != nullptr && btn->getButtonText() == "LAYER 4")
             btn->onClick();

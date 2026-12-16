@@ -64,7 +64,7 @@ APVTS::ParameterLayout Fm6Processor::createLayout()
     layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "bend", 1 }, "Pitch Bend Range", 1, 12, 2));
     layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "master_transpose", 1 }, "Transpose", -24, 24, 0, semitoneAttrs()));
 
-    // ---- analog oscillators of layers 4-6
+    // ---- analog oscillators of layers 4-7
     for (int l = kLayers; l < kAllLayers; ++l)
     {
         const auto n = "Layer " + juce::String (l + 1) + " ";
@@ -103,6 +103,40 @@ APVTS::ParameterLayout Fm6Processor::createLayout()
             juce::NormalisableRange<float> (0.5f, 10.f, 0.01f, 0.5f), 0.707f,
             juce::AudioParameterFloatAttributes()
                 .withStringFromValueFunction ([] (float v, int) { return juce::String (v, 2); })));
+
+        // ---- modulation; every default is neutral, so earlier projects sound the same
+        auto percent = [&] (const char* key, const char* name, int min)
+        {
+            layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { Fm6::analogId (l, key), 1 }, n + name, min, 100, 0,
+                        juce::AudioParameterIntAttributes().withStringFromValueFunction ([min] (int v, int)
+                        { return juce::String (min < 0 && v > 0 ? "+" : "") + juce::String (v) + " %"; })));
+        };
+        percent ("fenv", "Filter Env Amount", -100);
+        time ("fdecay", "Filter Env Decay", 10.f, 0.4f);
+        percent ("shape", "Shape / Pulse Width", -100);
+        percent ("sub", "Sub Oscillator", 0);
+        percent ("noise", "Noise", 0);
+        percent ("unison", "Unison", 0);
+        percent ("sync", "Hard Sync", 0);
+        percent ("ring", "Ring Mod", 0);
+        percent ("fm", "FM", 0);
+        percent ("drift", "Drift", 0);
+        for (int f = 1; f <= 2; ++f)
+        {
+            const auto id = [l, f] (const char* key) { return Fm6::analogId (l, ("lfo" + juce::String (f) + "_" + key).toRawUTF8()); };
+            const auto name = n + "LFO " + juce::String (f) + " ";
+            layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id ("shape"), 1 }, name + "Shape",
+                        Analog::lfoShapeNames(), (int) Analog::LfoTri));
+            layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id ("dest"), 1 }, name + "Destination",
+                        Analog::lfoDestNames(), (int) Analog::DestOff));
+            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id ("rate"), 1 }, name + "Rate",
+                juce::NormalisableRange<float> (0.05f, 30.f, 0.01f, 0.4f), f == 1 ? 5.f : 0.5f,
+                juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 2) + " Hz"; })));
+            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id ("delay"), 1 }, name + "Delay",
+                juce::NormalisableRange<float> (0.f, 5.f, 0.01f, 0.5f), 0.f,
+                juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 2) + " s"; })));
+            layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { id ("amt"), 1 }, name + "Amount", -100, 100, 0));
+        }
     }
     return layout;
 }
@@ -137,7 +171,11 @@ Fm6Processor::Fm6Processor()
     for (int a = 0; a < kAnalogLayers; ++a)
     {
         auto get = [this, a] (const char* key) { return apvts.getRawParameterValue (Fm6::analogId (kLayers + a, key)); };
-        pAnalog[a] = { get ("wave"), get ("attack"), get ("decay"), get ("sustain"), get ("release"), get ("detune"), get ("cutoff"), get ("reso") };
+        pAnalog[a] = { get ("wave"), get ("attack"), get ("decay"), get ("sustain"), get ("release"), get ("detune"), get ("cutoff"), get ("reso"),
+                       get ("fenv"), get ("fdecay"), get ("shape"), get ("sub"), get ("noise"), get ("unison"),
+                       get ("sync"), get ("ring"), get ("fm"), get ("drift"),
+                       { { get ("lfo1_shape"), get ("lfo1_dest"), get ("lfo1_rate"), get ("lfo1_delay"), get ("lfo1_amt") },
+                         { get ("lfo2_shape"), get ("lfo2_dest"), get ("lfo2_rate"), get ("lfo2_delay"), get ("lfo2_amt") } } };
     }
     pMaster = apvts.getRawParameterValue ("master");
     pCutoff = apvts.getRawParameterValue ("cutoff");
@@ -332,8 +370,18 @@ void Fm6Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     for (int a = 0; a < kAnalogLayers; ++a)
     {
         const auto& p = pAnalog[a];
-        analog[a].setParams ({ juce::roundToInt (p.wave->load()), p.attack->load(), p.decay->load(), p.sustain->load(),
-                               p.release->load(), p.detune->load(), p.cutoff->load(), p.reso->load() });
+        Analog::Params q;
+        q.wave = juce::roundToInt (p.wave->load());
+        q.attack = p.attack->load(); q.decay = p.decay->load(); q.sustain = p.sustain->load(); q.release = p.release->load();
+        q.detuneCents = p.detune->load(); q.cutoff = p.cutoff->load(); q.resonance = p.reso->load();
+        q.filterEnv = p.fenv->load() * 0.01f; q.filterDecay = p.fdecay->load();
+        q.shape = p.shape->load() * 0.01f;
+        q.sub = p.sub->load() * 0.01f; q.noise = p.noise->load() * 0.01f; q.unison = p.unison->load() * 0.01f;
+        q.sync = p.sync->load() * 0.01f; q.ring = p.ring->load() * 0.01f; q.fm = p.fm->load() * 0.01f; q.drift = p.drift->load() * 0.01f;
+        for (int f = 0; f < 2; ++f)
+            q.lfo[f] = { juce::roundToInt (p.lfo[f].shape->load()), juce::roundToInt (p.lfo[f].dest->load()),
+                         p.lfo[f].rate->load(), p.lfo[f].delay->load(), p.lfo[f].amt->load() * 0.01f };
+        analog[a].setParams (q);
         analog[a].setPitchBend (pitchBend.load(), pBend->load());
         analog[a].setVibrato ((float) mw / 127.f * 0.5f);          // mod wheel -> up to half a semitone of vibrato
     }
