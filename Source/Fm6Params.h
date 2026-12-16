@@ -80,6 +80,9 @@ namespace Fm6
         return t[juce::jlimit (0, 2, layer)];
     }
 
+    // analog oscillator parameters of layers 4-6 (ids "an4_wave", "an5_attack", ...)
+    inline juce::String analogId (int layer, const char* key) { return "an" + juce::String (layer + 1) + "_" + key; }
+
     inline const char* lfoWaveName (int w)
     {
         static const char* n[] = { "TRIANGL", "SAW DWN", "SAW UP ", "SQUARE ", "SINE   ", "S/HOLD " };

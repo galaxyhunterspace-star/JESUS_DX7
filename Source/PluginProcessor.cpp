@@ -10,25 +10,29 @@ static juce::AudioParameterIntAttributes semitoneAttrs()
                                                                            { return juce::String (v > 0 ? "+" : "") + juce::String (v); });
 }
 
+// ON / LEVEL / PAN / TRANSP of one layer (FM and analog alike)
+static void addLayerMix (APVTS::ParameterLayout& layout, int l)
+{
+    layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { Fm6::layerOnId (l), 1 },
+                "Layer " + juce::String (l + 1) + " On", 0, 1, l == 0 ? 1 : 0));
+    layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { Fm6::layerVolId (l), 1 },
+                "Layer " + juce::String (l + 1) + " Level", juce::NormalisableRange<float> (-48.f, 6.f, 0.1f), 0.f));
+    layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { Fm6::layerPanId (l), 1 },
+                "Layer " + juce::String (l + 1) + " Pan", -50, 50, 0,
+                juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int)
+                { return v == 0 ? juce::String ("C") : juce::String (v < 0 ? "L" : "R") + juce::String (std::abs (v)); })));
+    layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { Fm6::layerTransId (l), 1 },
+                "Layer " + juce::String (l + 1) + " Transpose", -24, 24, 0, semitoneAttrs()));
+}
+
 APVTS::ParameterLayout Fm6Processor::createLayout()
 {
     APVTS::ParameterLayout layout;
     for (int l = 0; l < kLayers; ++l)
         for (auto& p : Fm6::table (l))
             layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { p.id, 1 }, p.name, p.min, p.max, p.def));
-    for (int l = 0; l < kLayers; ++l)
-    {
-        layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { Fm6::layerOnId (l), 1 },
-                    "Layer " + juce::String (l + 1) + " On", 0, 1, l == 0 ? 1 : 0));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { Fm6::layerVolId (l), 1 },
-                    "Layer " + juce::String (l + 1) + " Level", juce::NormalisableRange<float> (-48.f, 6.f, 0.1f), 0.f));
-        layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { Fm6::layerPanId (l), 1 },
-                    "Layer " + juce::String (l + 1) + " Pan", -50, 50, 0,
-                    juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int)
-                    { return v == 0 ? juce::String ("C") : juce::String (v < 0 ? "L" : "R") + juce::String (std::abs (v)); })));
-        layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { Fm6::layerTransId (l), 1 },
-                    "Layer " + juce::String (l + 1) + " Transpose", -24, 24, 0, semitoneAttrs()));
-    }
+    for (int l = 0; l < kAllLayers; ++l)
+        addLayerMix (layout, l);
 
     layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "master", 1 }, "Master Volume",
         juce::NormalisableRange<float> (-48.f, 6.f, 0.1f), 0.f));
@@ -59,6 +63,36 @@ APVTS::ParameterLayout Fm6Processor::createLayout()
     layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "dly_pp", 1 }, "Delay Ping-Pong", 0, 1, 0));
     layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "bend", 1 }, "Pitch Bend Range", 1, 12, 2));
     layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "master_transpose", 1 }, "Transpose", -24, 24, 0, semitoneAttrs()));
+
+    // ---- analog oscillators of layers 4-6
+    for (int l = kLayers; l < kAllLayers; ++l)
+    {
+        const auto n = "Layer " + juce::String (l + 1) + " ";
+        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { Fm6::analogId (l, "wave"), 1 },
+                    n + "Waveform", Analog::waveNames(), (int) Analog::Saw));
+        auto time = [&] (const char* key, const char* name, float max, float def)
+        {
+            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { Fm6::analogId (l, key), 1 }, n + name,
+                juce::NormalisableRange<float> (0.002f, max, 0.001f, 0.3f), def,
+                juce::AudioParameterFloatAttributes()
+                    .withStringFromValueFunction ([] (float v, int) { return v < 1.f ? juce::String (juce::roundToInt (v * 1000.f)) + " ms"
+                                                                                    : juce::String (v, 2) + " s"; })
+                    .withValueFromStringFunction ([] (const juce::String& t)
+                    { return t.containsIgnoreCase ("ms") ? t.getFloatValue() / 1000.f : t.getFloatValue(); })));
+        };
+        time ("attack", "Attack", 5.f, 0.005f);
+        time ("decay", "Decay", 10.f, 0.5f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { Fm6::analogId (l, "sustain"), 1 }, n + "Sustain",
+            juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.8f,
+            juce::AudioParameterFloatAttributes()
+                .withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v * 100.f)) + " %"; })
+                .withValueFromStringFunction ([] (const juce::String& t) { return t.getFloatValue() / 100.f; })));
+        time ("release", "Release", 10.f, 0.3f);
+        layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { Fm6::analogId (l, "detune"), 1 },
+                    n + "Detune", -50, 50, 0,
+                    juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int)
+                    { return juce::String (v > 0 ? "+" : "") + juce::String (v) + " ct"; })));
+    }
     return layout;
 }
 
@@ -81,10 +115,18 @@ Fm6Processor::Fm6Processor()
     {
         for (auto& p : Fm6::table (l))
             paramPtrs[l].push_back (apvts.getRawParameterValue (p.id));
+    }
+    for (int l = 0; l < kAllLayers; ++l)
+    {
         pLayerOn[l]  = apvts.getRawParameterValue (Fm6::layerOnId (l));
         pLayerVol[l] = apvts.getRawParameterValue (Fm6::layerVolId (l));
         pLayerPan[l] = apvts.getRawParameterValue (Fm6::layerPanId (l));
         pLayerTrans[l] = apvts.getRawParameterValue (Fm6::layerTransId (l));
+    }
+    for (int a = 0; a < kAnalogLayers; ++a)
+    {
+        auto get = [this, a] (const char* key) { return apvts.getRawParameterValue (Fm6::analogId (kLayers + a, key)); };
+        pAnalog[a] = { get ("wave"), get ("attack"), get ("decay"), get ("sustain"), get ("release"), get ("detune") };
     }
     pMaster = apvts.getRawParameterValue ("master");
     pCutoff = apvts.getRawParameterValue ("cutoff");
@@ -224,6 +266,7 @@ void Fm6Processor::prepareToPlay (double sr, int blockSize)
     delayActive = false;
     layerTmp.setSize (1, blockSize);
     for (auto& e : engine) e.allNotesOff();
+    for (auto& a : analog) a.prepare (sr);
 }
 
 void Fm6Processor::handleMidi (const juce::MidiMessage& m)
@@ -232,12 +275,26 @@ void Fm6Processor::handleMidi (const juce::MidiMessage& m)
     {
         for (int l = 0; l < kLayers; ++l)                      // only layers that are switched on get new notes
             if (pLayerOn[l]->load() > 0.5f) engine[l].noteOn (m.getNoteNumber(), m.getVelocity());
+        for (int a = 0; a < kAnalogLayers; ++a)
+            if (pLayerOn[kLayers + a]->load() > 0.5f) analog[a].noteOn (m.getNoteNumber(), m.getVelocity());
     }
-    else if (m.isNoteOff())        for (auto& e : engine) e.noteOff (m.getNoteNumber());
+    else if (m.isNoteOff())
+    {
+        for (auto& e : engine) e.noteOff (m.getNoteNumber());
+        for (auto& a : analog) a.noteOff (m.getNoteNumber());
+    }
     else if (m.isPitchWheel())     pitchBend = m.getPitchWheelValue();
-    else if (m.isControllerOfType (64))  for (auto& e : engine) e.sustainPedal (m.getControllerValue() >= 64);
+    else if (m.isControllerOfType (64))
+    {
+        for (auto& e : engine) e.sustainPedal (m.getControllerValue() >= 64);
+        for (auto& a : analog) a.sustainPedal (m.getControllerValue() >= 64);
+    }
     else if (m.isControllerOfType (1))   modWheel = m.getControllerValue();
-    else if (m.isAllNotesOff() || m.isAllSoundOff()) for (auto& e : engine) e.allNotesOff();
+    else if (m.isAllNotesOff() || m.isAllSoundOff())
+    {
+        for (auto& e : engine) e.allNotesOff();
+        for (auto& a : analog) a.allNotesOff();
+    }
 }
 
 void Fm6Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -250,7 +307,7 @@ void Fm6Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     keyboardState.processNextMidiBuffer (midi, 0, n, true);
 
     // per-layer voice (patch), pitch bend and level for this block
-    float gainToL[kLayers], gainToR[kLayers];
+    float gainToL[kAllLayers], gainToR[kAllLayers];
     const int mw = modWheel.load();
     for (int l = 0; l < kLayers; ++l)
     {
@@ -260,11 +317,32 @@ void Fm6Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         engine[l].setPatch (patch);
         engine[l].setPitchBend (pitchBend.load(), pBend->load());
 
+    }
+    for (int a = 0; a < kAnalogLayers; ++a)
+    {
+        const auto& p = pAnalog[a];
+        analog[a].setParams ({ juce::roundToInt (p.wave->load()), p.attack->load(), p.decay->load(), p.sustain->load(),
+                               p.release->load(), p.detune->load() });
+        analog[a].setPitchBend (pitchBend.load(), pBend->load());
+        analog[a].setVibrato ((float) mw / 127.f * 0.5f);          // mod wheel -> up to half a semitone of vibrato
+    }
+
+    for (int l = 0; l < kAllLayers; ++l)
+    {
         const bool on = pLayerOn[l]->load() > 0.5f;
-        if (prevOn[l] && ! on) engine[l].allNotesOff();            // layer switched off: release its notes
+        // transpose of new notes = master transpose + layer transpose (+ the FM voice's own transpose inside the engine)
+        const int transpose = juce::roundToInt (pMasterTranspose->load() + pLayerTrans[l]->load());
+        if (l < kLayers)
+        {
+            if (prevOn[l] && ! on) engine[l].allNotesOff();        // layer switched off: release its notes
+            engine[l].setTranspose (transpose);
+        }
+        else
+        {
+            if (prevOn[l] && ! on) analog[l - kLayers].allNotesOff();
+            analog[l - kLayers].setTranspose (transpose);
+        }
         prevOn[l] = on;
-        // transpose of new notes = master transpose + layer transpose (+ the voice's own transpose inside the engine)
-        engine[l].setTranspose (juce::roundToInt (pMasterTranspose->load() + pLayerTrans[l]->load()));
 
         // level x pan. Balance-style law: the centre keeps the old unity gain, panning only turns the far side down.
         const float pan = pLayerPan[l]->load() / 50.f;                      // -1 (left) .. +1 (right)
@@ -278,9 +356,10 @@ void Fm6Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     auto renderLayers = [&] (int start, int len)
     {
         const float f0 = (float) start / (float) n, f1 = (float) (start + len) / (float) n;
-        for (int l = 0; l < kLayers; ++l)
+        for (int l = 0; l < kAllLayers; ++l)
         {
-            engine[l].render (tmp, len);
+            if (l < kLayers) engine[l].render (tmp, len);
+            else             analog[l - kLayers].render (tmp, len);
             const float l0 = prevGainL[l] + (gainToL[l] - prevGainL[l]) * f0, l1 = prevGainL[l] + (gainToL[l] - prevGainL[l]) * f1;
             const float r0 = prevGainR[l] + (gainToR[l] - prevGainR[l]) * f0, r1 = prevGainR[l] + (gainToR[l] - prevGainR[l]) * f1;
             if (l0 != 0.f || l1 != 0.f) buffer.addFromWithRamp (0, start, tmp, len, l0, l1);
@@ -296,7 +375,7 @@ void Fm6Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         handleMidi (meta.getMessage());
     }
     if (pos < n) renderLayers (pos, n - pos);
-    for (int l = 0; l < kLayers; ++l) { prevGainL[l] = gainToL[l]; prevGainR[l] = gainToR[l]; }
+    for (int l = 0; l < kAllLayers; ++l) { prevGainL[l] = gainToL[l]; prevGainR[l] = gainToR[l]; }
 
     // extras: filter -> volume (stereo) -> chorus -> delay -> reverb
     filter.setCutoffFrequency (juce::jlimit (20.f, (float) getSampleRate() * 0.45f, pCutoff->load()));

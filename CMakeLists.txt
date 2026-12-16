@@ -25,7 +25,7 @@ juce_add_plugin(FM6
 
 file(GLOB MSFA_SRC CONFIGURE_DEPENDS Source/msfa/*.cc)
 target_sources(FM6 PRIVATE
-    Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Fm6Engine.cpp ${MSFA_SRC})
+    Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Fm6Engine.cpp Source/AnalogEngine.cpp ${MSFA_SRC})
 target_include_directories(FM6 PRIVATE Source Source/msfa)
 target_compile_definitions(FM6 PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
@@ -39,7 +39,7 @@ option(FM6_BUILD_TESTS "Build the snapshot/smoke test" OFF)
 if(FM6_BUILD_TESTS)
     juce_add_console_app(FM6SnapshotTest PRODUCT_NAME "FM6SnapshotTest")
     target_sources(FM6SnapshotTest PRIVATE Tests/SnapshotTest.cpp
-        Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Fm6Engine.cpp ${MSFA_SRC})
+        Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Fm6Engine.cpp Source/AnalogEngine.cpp ${MSFA_SRC})
     target_include_directories(FM6SnapshotTest PRIVATE Source Source/msfa)
     target_compile_definitions(FM6SnapshotTest PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1 _USE_MATH_DEFINES)

@@ -228,6 +228,54 @@ int main()
         check (tailAfterNote (0.5f) > 0.01f, "delay on: echo after the note");
     }
 
+    // ---- analog layers 4-6
+    {
+        Fm6Processor a;
+        a.setPlayConfigDetails (0, 2, 44100.0, 512);
+        a.prepareToPlay (44100.0, 512);
+        setP (a, "layer1_on", 0.f);
+        check (playNote (a, 60) < 1.0e-4f, "analog layers are off by default");
+        auto near = [] (float x, float y) { return std::abs (x - y) < 1.0f; };
+        for (int layer = 4; layer <= 6; ++layer)
+        {
+            const juce::String n (layer);
+            setP (a, "layer" + n + "_on", 1.f);
+            playNote (a, 69, 4);
+            for (int w = 0; w < Analog::kNumWaves; ++w)
+            {
+                setP (a, "an" + n + "_wave", (float) w);
+                const auto h = hear (a, 69);
+                const bool level = h.peakL > 0.03f && h.peakL < 0.6f;
+                if (! level || layer == 4)
+                    std::printf ("      layer %d %-15s peak %.3f\n", layer, Analog::waveNames()[w].toRawUTF8(), h.peakL);
+                check (level, "analog waveform makes sound at a sensible level");
+            }
+            setP (a, "an" + n + "_wave", (float) Analog::Sine);
+            check (near (hear (a, 69).hz, 440.f), "analog sine A4 = 440 Hz");
+            setP (a, "layer" + n + "_transpose", 12.f);
+            check (near (hear (a, 69).hz, 880.f), "analog layer transpose");
+            setP (a, "layer" + n + "_transpose", 0.f);
+            setP (a, "layer" + n + "_pan", -50.f);
+            const auto l = hear (a, 69);
+            check (l.peakL > 0.05f && l.peakR < 1.0e-4f, "analog layer pan");
+            setP (a, "layer" + n + "_pan", 0.f);
+            const float full = hear (a, 69).peakL;
+            setP (a, "layer" + n + "_vol", -12.f);
+            check (hear (a, 69).peakL < full * 0.35f, "analog layer level");
+            setP (a, "layer" + n + "_vol", 0.f);
+            setP (a, "layer" + n + "_on", 0.f);
+            playNote (a, 69, 60);
+            check (playNote (a, 69) < 1.0e-4f, "analog layer off is silent");
+        }
+        setP (a, "layer5_on", 1.f); setP (a, "an5_wave", (float) Analog::Organ); setP (a, "an5_release", 1.5f);
+        juce::MemoryBlock m;
+        a.getStateInformation (m);
+        Fm6Processor b;
+        b.setStateInformation (m.getData(), (int) m.getSize());
+        check (juce::roundToInt (b.apvts.getRawParameterValue ("an5_wave")->load()) == Analog::Organ
+               && std::abs (b.apvts.getRawParameterValue ("an5_release")->load() - 1.5f) < 0.01f, "analog settings are saved with the project");
+    }
+
     std::printf ("%d failure(s)\n", fails);
 
     p.setEditLayer (1);
@@ -257,6 +305,17 @@ int main()
     editOut.deleteFile();
     juce::FileOutputStream editStream (editOut);
     juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds()), editStream);
+    setP (p, "layer4_on", 1.f); setP (p, "an5_wave", (float) Analog::Pulse25); setP (p, "an6_wave", (float) Analog::SuperSaw);
+    for (auto* c : ed->getChildComponent (0)->getChildren())
+        if (auto* btn = dynamic_cast<juce::TextButton*> (c); btn != nullptr && btn->getButtonText() == "LAYER 4")
+            btn->onClick();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+    {
+        juce::File anOut ("/tmp/fm6_analog.png");
+        anOut.deleteFile();
+        juce::FileOutputStream anStream (anOut);
+        juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds()), anStream);
+    }
     for (int k = 1; k < 6; ++k)          // one picture per skin
     {
         for (auto* c : ed->getChildComponent (0)->getChildren())

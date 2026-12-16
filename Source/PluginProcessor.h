@@ -3,11 +3,14 @@
 #include <juce_dsp/juce_dsp.h>
 #include "Fm6Params.h"
 #include "Fm6Engine.h"
+#include "AnalogEngine.h"
 
 class Fm6Processor : public juce::AudioProcessor
 {
 public:
-    static constexpr int kLayers = 3;
+    static constexpr int kLayers = 3;                              // FM layers 1-3
+    static constexpr int kAnalogLayers = 3;                        // analog layers 4-6
+    static constexpr int kAllLayers = kLayers + kAnalogLayers;
 
     Fm6Processor();
     ~Fm6Processor() override = default;
@@ -62,9 +65,12 @@ private:
     void processDelay (juce::AudioBuffer<float>&);
 
     Fm6Engine engine[kLayers];
+    Analog::Engine analog[kAnalogLayers];
+    struct AnalogPtrs { std::atomic<float> *wave {}, *attack {}, *decay {}, *sustain {}, *release {}, *detune {}; };
+    AnalogPtrs pAnalog[kAnalogLayers];
     std::vector<std::atomic<float>*> paramPtrs[kLayers];
     std::atomic<float> *pMaster {}, *pCutoff {}, *pReso {}, *pChorus {}, *pReverb {}, *pBend {};
-    std::atomic<float> *pLayerOn[kLayers] {}, *pLayerVol[kLayers] {}, *pLayerPan[kLayers] {}, *pLayerTrans[kLayers] {};
+    std::atomic<float> *pLayerOn[kAllLayers] {}, *pLayerVol[kAllLayers] {}, *pLayerPan[kAllLayers] {}, *pLayerTrans[kAllLayers] {};
     std::atomic<float> *pMasterTranspose {};
     std::atomic<float> *pChoRate {}, *pChoDepth {}, *pChoFb {}, *pRevSize {}, *pRevDamp {}, *pRevWidth {};
     std::atomic<float> *pDelay {}, *pDlyTime {}, *pDlyFb {}, *pDlyTone {}, *pDlyPP {};
@@ -73,8 +79,8 @@ private:
     juce::String editName[kLayers] { "INIT VOICE", "INIT VOICE", "INIT VOICE" };
     int currentVoice[kLayers] { 0, 0, 0 };
     std::atomic<int> editLayer { 0 };
-    float prevGainL[kLayers] { 1.f, 0.f, 0.f }, prevGainR[kLayers] { 1.f, 0.f, 0.f };   // layer level x pan, per channel
-    bool prevOn[kLayers] { true, false, false };
+    float prevGainL[kAllLayers] { 1.f }, prevGainR[kAllLayers] { 1.f };   // layer level x pan, per channel
+    bool prevOn[kAllLayers] { true };
 
     juce::dsp::StateVariableTPTFilter<float> filter;
     juce::dsp::Chorus<float> chorus;

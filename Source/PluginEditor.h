@@ -100,13 +100,29 @@ private:
     juce::String pfx() const { return Fm6::layerPfx (proc.getEditLayer()); }
     void rebindLayer();
     void updateLayerButtons();
-    juce::TextButton layerBtn[3];
-    juce::ToggleButton layerOn[3];
-    juce::Slider layerVol[3];
-    std::unique_ptr<juce::ButtonParameterAttachment> layerOnAtt[3];
-    std::unique_ptr<juce::SliderParameterAttachment> layerVolAtt[3];
-    juce::Slider layerPan[3], layerTrans[3];                      // per-layer pan and transpose knobs
-    std::unique_ptr<juce::SliderParameterAttachment> layerPanAtt[3], layerTransAtt[3];
+    static constexpr int kStrips = Fm6Processor::kAllLayers;
+    juce::TextButton layerBtn[kStrips];
+    juce::ToggleButton layerOn[kStrips];
+    juce::Slider layerVol[kStrips];
+    std::unique_ptr<juce::ButtonParameterAttachment> layerOnAtt[kStrips];
+    std::unique_ptr<juce::SliderParameterAttachment> layerVolAtt[kStrips];
+    juce::Slider layerPan[kStrips], layerTrans[kStrips];                      // per-layer pan and transpose knobs
+    std::unique_ptr<juce::SliderParameterAttachment> layerPanAtt[kStrips], layerTransAtt[kStrips];
+    // ---- analog module: replaces the operator modules while LAYER 4, 5 or 6 is selected
+    struct AnalogColumn
+    {
+        juce::Label title;
+        juce::ComboBox wave;
+        juce::TextButton prev { "<" }, next { ">" };
+        std::unique_ptr<juce::ComboBoxParameterAttachment> waveAtt;
+        std::vector<std::unique_ptr<Knob>> knobs;   // attack, decay, sustain, release, detune
+    };
+    AnalogColumn analogCols[Fm6Processor::kAnalogLayers];
+    bool showAnalog = false;
+    int analogSel = 0;                              // 0..2 = layer 4..6
+    void openAnalog (int index);
+    void closeAnalog();
+    juce::Rectangle<int> waveArea (int index) const;
     void chooseFile (bool save);
     void askName();
 

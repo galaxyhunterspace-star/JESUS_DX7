@@ -433,13 +433,14 @@ Fm6Editor::Fm6Editor (Fm6Processor& p)
     btnSkin.onClick = [this] { applySkin ((skinIndex + 1) % Fm6LookAndFeel::kSkins); };
     btnFx.onClick = [this]
     {
+        if (showAnalog) { showFx = false; closeAnalog(); }
         showFx = ! (showFx && showMixer);          // opens the top section if it is collapsed
         setMixerVisible (true);
     };
     for (int i = 0; i < 6; ++i)
     {
         opBtn[i].setButtonText ("OP " + juce::String (i + 1)); styleBtn (opBtn[i], kOpBtn); content.addAndMakeVisible (opBtn[i]);
-        opBtn[i].onClick = [this, i] { selOp = i + 1; configureDataSlider(); };
+        opBtn[i].onClick = [this, i] { selOp = i + 1; closeAnalog(); configureDataSlider(); };
     }
     for (int i = 0; i < 32; ++i)
     {
@@ -448,8 +449,8 @@ Fm6Editor::Fm6Editor (Fm6Processor& p)
         numBtn[i].setColour (juce::TextButton::textColourOnId, kGreenText);
         numBtn[i].onClick = [this, i] { onNumber (i); };
     }
-    btnVoice.onClick = [this] { editMode = false; configureDataSlider(); };
-    btnEdit.onClick  = [this] { editMode = true; showFx = false; setMixerVisible (true); configureDataSlider(); };   // back to the operators
+    btnVoice.onClick = [this] { editMode = false; closeAnalog(); configureDataSlider(); };
+    btnEdit.onClick  = [this] { editMode = true; showFx = false; closeAnalog(); setMixerVisible (true); configureDataSlider(); };   // back to the operators
     btnLoad.onClick  = [this] { chooseFile (false); };
     btnSave.onClick  = [this] { chooseFile (true); };
     btnMinus.onClick = [this] { dataSlider.setValue (dataSlider.getValue() - 1); };
@@ -549,12 +550,17 @@ Fm6Editor::Fm6Editor (Fm6Processor& p)
     oksAtt = std::make_unique<juce::ButtonParameterAttachment> (*proc.apvts.getParameter (pfx() + "oks"), oksBtn);
     lfoSyncAtt = std::make_unique<juce::ButtonParameterAttachment> (*proc.apvts.getParameter (pfx() + "lfo_sync"), lfoSyncBtn);
 
-    // ---- layers: LAYER 1/2/3 select what the panel edits; ON switches a layer in or out; LEVEL sets its volume
-    for (int i = 0; i < 3; ++i)
+    // ---- layers: LAYER 1/2/3 select what the panel edits, LAYER 4/5/6 open the analog oscillators;
+    //      ON switches a layer in or out; LEVEL sets its volume
+    for (int i = 0; i < kStrips; ++i)
     {
         layerBtn[i].setButtonText ("LAYER " + juce::String (i + 1));
         styleBtn (layerBtn[i], kEditBtn);
-        layerBtn[i].onClick = [this, i] { proc.setEditLayer (i); rebindLayer(); };
+        layerBtn[i].onClick = [this, i]
+        {
+            if (i >= Fm6Processor::kLayers) { openAnalog (i - Fm6Processor::kLayers); return; }
+            proc.setEditLayer (i); closeAnalog(); rebindLayer();
+        };
         content.addAndMakeVisible (layerBtn[i]);
 
         layerOn[i].setButtonText ("ON");
@@ -580,6 +586,42 @@ Fm6Editor::Fm6Editor (Fm6Processor& p)
         layerTransAtt[i] = std::make_unique<juce::SliderParameterAttachment> (*proc.apvts.getParameter (Fm6::layerTransId (i)), layerTrans[i]);
         layerPan[i].setDoubleClickReturnValue (true, 0.0);
         layerTrans[i].setDoubleClickReturnValue (true, 0.0);
+    }
+
+    // ---- analog oscillator modules
+    for (int a = 0; a < Fm6Processor::kAnalogLayers; ++a)
+    {
+        const int layer = Fm6Processor::kLayers + a;
+        auto& c = analogCols[a];
+        c.title.setText ("LAYER " + juce::String (layer + 1) + "  ANALOG OSC", juce::dontSendNotification);
+        c.title.setFont (sans (13.f, true));
+        content.addAndMakeVisible (c.title);
+        c.wave.addItemList (Analog::waveNames(), 1);
+        content.addAndMakeVisible (c.wave);
+        c.waveAtt = std::make_unique<juce::ComboBoxParameterAttachment> (*proc.apvts.getParameter (Fm6::analogId (layer, "wave")), c.wave);
+        c.wave.onChange = [this] { content.repaint(); refreshLcd(); };
+        for (auto* b : { &c.prev, &c.next })
+        {
+            styleBtn (*b, kOpBtn);
+            content.addAndMakeVisible (*b);
+            const int step = b == &c.prev ? Analog::kNumWaves - 1 : 1;
+            b->onClick = [this, a, step]
+            {
+                auto& box = analogCols[a].wave;
+                box.setSelectedItemIndex ((box.getSelectedItemIndex() + step) % Analog::kNumWaves, juce::sendNotificationSync);
+            };
+        }
+        const std::pair<const char*, const char*> ks[] = { { "attack", "ATTACK" }, { "decay", "DECAY" }, { "sustain", "SUSTAIN" },
+                                                           { "release", "RELEASE" }, { "detune", "DETUNE" } };
+        for (auto& k : ks)
+        {
+            auto kn = makeKnob (Fm6::analogId (layer, k.first), k.second, juce::Slider::RotaryHorizontalVerticalDrag, false);
+            kn->s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 58, 14);
+            kn->s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+            kn->s.setPopupDisplayEnabled (false, false, nullptr);
+            kn->s.updateText();
+            c.knobs.push_back (std::move (kn));
+        }
     }
     updateLayerButtons();
 
@@ -608,9 +650,32 @@ Fm6Editor::Fm6Editor (Fm6Processor& p)
 
 void Fm6Editor::updateLayerButtons()
 {
-    for (int i = 0; i < 3; ++i)
-        layerBtn[i].setToggleState (i == proc.getEditLayer(), juce::dontSendNotification);
+    const int lit = showAnalog ? Fm6Processor::kLayers + analogSel : proc.getEditLayer();
+    for (int i = 0; i < kStrips; ++i)
+        layerBtn[i].setToggleState (i == lit, juce::dontSendNotification);
 }
+
+void Fm6Editor::openAnalog (int index)
+{
+    analogSel = index;
+    showAnalog = true;
+    showFx = false;
+    setMixerVisible (true);
+    updateLayerButtons();
+    refreshLcd();
+}
+
+void Fm6Editor::closeAnalog()
+{
+    if (! showAnalog) return;
+    showAnalog = false;
+    updateTopVisibility();
+    updateLayerButtons();
+    refreshLcd();
+    content.repaint();
+}
+
+juce::Rectangle<int> Fm6Editor::waveArea (int i) const { return { kFxX[i] + 14, 64, 148, 98 }; }
 
 void Fm6Editor::rebindLayer()
 {
@@ -647,6 +712,7 @@ void Fm6Editor::applySkin (int index)
     const std::pair<juce::TextButton*, juce::uint32> bs[] = { { &btnVoice, sk.voice }, { &btnEdit, sk.edit }, { &btnMixer, sk.mixer },
         { &btnFx, sk.mixer }, { &btnSkin, sk.save }, { &btnLoad, sk.load }, { &btnSave, sk.save },
         { &btnMinus, sk.big }, { &btnPlus, sk.big } };
+    for (auto& c : analogCols) { paintBtn (c.prev, sk.op, sk.buttonText); paintBtn (c.next, sk.op, sk.buttonText); }
     for (auto& b : bs) paintBtn (*b.first, b.second, sk.buttonText);
     for (auto& b : opBtn)    paintBtn (b, sk.op, sk.buttonText);
     for (auto& b : layerBtn) paintBtn (b, sk.edit, sk.buttonText);
@@ -665,6 +731,18 @@ void Fm6Editor::applySkin (int index)
         else if (auto* t = dynamic_cast<juce::ToggleButton*> (child)) t->setColour (juce::ToggleButton::textColourId, text);
     }
     for (auto& c : cols) c.title.setColour (juce::Label::textColourId, accent);
+    for (auto& c : analogCols)
+    {
+        c.title.setColour (juce::Label::textColourId, accent);
+        c.wave.setColour (juce::ComboBox::backgroundColourId, juce::Colour (sk.lcdBg));
+        c.wave.setColour (juce::ComboBox::textColourId, juce::Colour (sk.lcdFg));
+        c.wave.setColour (juce::ComboBox::arrowColourId, juce::Colour (sk.lcdFg));
+        c.wave.setColour (juce::ComboBox::outlineColourId, juce::Colours::black);
+    }
+    lnf.setColour (juce::PopupMenu::backgroundColourId, juce::Colour (sk.bandBottom));
+    lnf.setColour (juce::PopupMenu::textColourId, text);
+    lnf.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent);
+    lnf.setColour (juce::PopupMenu::highlightedTextColourId, juce::Colour (sk.bandBottom));
     keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, accent.withAlpha (0.55f));
     content.repaint();
     repaint();
@@ -672,7 +750,12 @@ void Fm6Editor::applySkin (int index)
 
 void Fm6Editor::updateTopVisibility()
 {
-    const bool ops = showMixer && ! showFx, fx = showMixer && showFx;
+    const bool ops = showMixer && ! showFx && ! showAnalog, fx = showMixer && showFx, an = showMixer && showAnalog;
+    for (auto& c : analogCols)
+    {
+        c.title.setVisible (an); c.wave.setVisible (an); c.prev.setVisible (an); c.next.setVisible (an);
+        for (auto& k : c.knobs) k->setVisible (an);
+    }
     btnFx.setToggleState (fx, juce::dontSendNotification);
     for (auto& col : cols)
     {
@@ -790,7 +873,12 @@ juce::String Fm6Editor::formatValue (const juce::String& idIn, int v) const
 void Fm6Editor::refreshLcd()
 {
     const auto name = proc.getEditName();
-    if (selParam != nullptr && editMode)
+    if (showAnalog)
+    {
+        lcd1 = "L" + juce::String (Fm6Processor::kLayers + analogSel + 1) + " ANALOG OSC";
+        lcd2 = analogCols[analogSel].wave.getText().toUpperCase();
+    }
+    else if (selParam != nullptr && editMode)
     {
         const auto& s = slots[selSlot];
         juce::String l1 = s.perOp ? "OP" + juce::String (selOp) + " " : juce::String();
@@ -874,7 +962,36 @@ void Fm6Editor::paintContent (juce::Graphics& g)
         g.fillRect (24, 0, W - 48, kTopH);
 
         drawPlate (g, { 30.f, 39.f, 369.f, 134.f }, sk);
-        if (! showFx)
+        if (showAnalog)
+        {
+            for (int i = 0; i < Fm6Processor::kAnalogLayers; ++i)
+            {
+                drawPlate (g, { (float) kFxX[i], 7.f, (float) kFxW, 168.f }, sk);
+                if (i == analogSel)
+                {
+                    g.setColour (juce::Colour (sk.accent));
+                    g.drawRoundedRectangle ((float) kFxX[i] + 1.5f, 8.5f, (float) kFxW - 3.f, 165.f, 6.f, 1.5f);
+                }
+                // picture of the chosen waveform (two cycles)
+                const auto r = waveArea (i).toFloat();
+                g.setColour (juce::Colour (sk.lcdBg)); g.fillRoundedRectangle (r, 4.f);
+                g.setColour (juce::Colour (sk.lcdFg).withAlpha (0.25f)); g.fillRect (r.getX() + 4.f, r.getCentreY(), r.getWidth() - 8.f, 1.f);
+                const int wave = juce::jmax (0, analogCols[i].wave.getSelectedItemIndex());
+                const float cycles = wave >= Analog::WhiteNoise ? 0.999f : 2.f;
+                juce::Path path;
+                for (int x = 0; x <= 280; ++x)
+                {
+                    const float t = (float) x / 280.f;
+                    const float ph = std::fmod (t * cycles, 1.f);
+                    const float px = r.getX() + 6.f + t * (r.getWidth() - 12.f);
+                    const float y = r.getCentreY() - Analog::idealSample (wave, ph) * (r.getHeight() * 0.38f);
+                    if (x == 0) path.startNewSubPath (px, y); else path.lineTo (px, y);
+                }
+                g.setColour (juce::Colour (sk.lcdFg));
+                g.strokePath (path, juce::PathStrokeType (1.6f));
+            }
+        }
+        else if (! showFx)
             for (int i = 0; i < 6; ++i) drawPlate (g, { (float) opX (i), 7.f, 243.f, 168.f }, sk);
         else
         {
@@ -930,7 +1047,7 @@ void Fm6Editor::paintContent (juce::Graphics& g)
 
     // ---- layer knob captions
     g.setFont (sans (8.f)); g.setColour (text);
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < kStrips; ++i)
     {
         auto cap = [&] (juce::Slider& s, const char* t) { g.drawText (t, s.getX() - 4, s.getBottom() - 1, s.getWidth() + 8, 10, juce::Justification::centred); };
         cap (layerVol[i], "LEVEL"); cap (layerPan[i], "PAN"); cap (layerTrans[i], "TRANSP");
@@ -980,14 +1097,26 @@ void Fm6Editor::layoutContent()
 
     btnVoice.setBounds (342, 237 + py, 87, 23);       btnEdit.setBounds (435, 237 + py, 54, 23);
     btnMixer.setBounds (495, 237 + py, 55, 23);
-    for (int i = 0; i < 3; ++i)   // layer row above the buttons: LAYER n + ON, then LEVEL | PAN | TRANSPOSE knobs
+    for (int i = 0; i < kStrips; ++i)   // FM layers above the buttons, analog layers below: LAYER n + ON, LEVEL | PAN | TRANSPOSE
     {
-        const int x = 238 + i * 184;
-        layerBtn[i].setBounds (x, 190 + py, 58, 22);
-        layerOn[i].setBounds (x, 214 + py, 58, 20);
-        layerVol[i].setBounds (x + 62, 188 + py, 32, 30);
-        layerPan[i].setBounds (x + 102, 188 + py, 32, 30);
-        layerTrans[i].setBounds (x + 142, 188 + py, 32, 30);
+        const bool fm = i < Fm6Processor::kLayers;
+        const int x = 238 + (i % 3) * 184, y = (fm ? 188 : 297) + py;
+        layerBtn[i].setBounds (x, fm ? y + 2 : y, 58, fm ? 22 : 21);
+        layerOn[i].setBounds (x, fm ? y + 26 : y + 23, 58, 20);
+        layerVol[i].setBounds (x + 62, y, 32, 30);
+        layerPan[i].setBounds (x + 102, y, 32, 30);
+        layerTrans[i].setBounds (x + 142, y, 32, 30);
+    }
+    for (int a = 0; a < Fm6Processor::kAnalogLayers; ++a)
+    {
+        auto& c = analogCols[a];
+        const int x = kFxX[a];
+        c.title.setBounds (x + 9, 13, 200, 20);
+        c.prev.setBounds (x + 14, 37, 26, 22);
+        c.wave.setBounds (x + 44, 37, 150, 22);
+        c.next.setBounds (x + 198, 37, 26, 22);
+        for (size_t k = 0; k < c.knobs.size(); ++k)
+            c.knobs[k]->setBounds (x + 178 + (int) k * 62, 70, 60, 92);
     }
     btnFx.setBounds (701, 237 + py, 66, 23);
     btnSkin.setBounds (1022, 237 + py, 84, 23);
