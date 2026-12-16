@@ -1,0 +1,81 @@
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_dsp/juce_dsp.h>
+#include "Fm6Params.h"
+#include "Fm6Engine.h"
+
+class Fm6Processor : public juce::AudioProcessor
+{
+public:
+    static constexpr int kLayers = 3;
+
+    Fm6Processor();
+    ~Fm6Processor() override = default;
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& l) const override
+    { return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "FM6"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 4.0; }
+    int getNumPrograms() override { return 32; }
+    int getCurrentProgram() override { return currentVoice[editLayer.load()]; }
+    void setCurrentProgram (int i) override { loadVoice (i); }
+    const juce::String getProgramName (int i) override { return voiceName (i); }
+    void changeProgramName (int, const juce::String&) override {}
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
+
+    // ---- layers: the editor edits one layer at a time ("edit layer"); all voice functions below act on it ----
+    int getEditLayer() const { return editLayer.load(); }
+    void setEditLayer (int l) { editLayer = juce::jlimit (0, kLayers - 1, l); }
+
+    // ---- voice bank (32 voices, packed DX7 format; shared by all layers) ----
+    juce::String voiceName (int index) const;
+    void loadVoice (int index);                 // bank -> parameters of the edit layer
+    void storeVoice (int index);                // parameters of the edit layer -> bank
+    void initVoice();
+    bool loadSysex (const juce::File& f);
+    bool saveSysex (const juce::File& f) const;
+    juce::String getEditName() const { return editName[editLayer.load()]; }
+    void setEditName (const juce::String& s) { editName[editLayer.load()] = s.substring (0, 10); }
+    int getCurrentVoice() const { return currentVoice[editLayer.load()]; }
+
+    // ---- on-screen controls ----
+    juce::MidiKeyboardState keyboardState;
+    std::atomic<int> pitchBend { 0x2000 }, modWheel { 0 };
+
+    juce::AudioProcessorValueTreeState apvts;
+
+private:
+    void buildPatch (int layer, char out[156]) const;
+    void applyPatchToParams (int layer, const char patch[156]);
+    void loadVoiceInto (int layer, int index);
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    void handleMidi (const juce::MidiMessage&);
+
+    Fm6Engine engine[kLayers];
+    std::vector<std::atomic<float>*> paramPtrs[kLayers];
+    std::atomic<float> *pMaster {}, *pCutoff {}, *pReso {}, *pChorus {}, *pReverb {}, *pBend {};
+    std::atomic<float> *pLayerOn[kLayers] {}, *pLayerVol[kLayers] {};
+
+    unsigned char bank[32][128] {};
+    juce::String editName[kLayers] { "INIT VOICE", "INIT VOICE", "INIT VOICE" };
+    int currentVoice[kLayers] { 0, 0, 0 };
+    std::atomic<int> editLayer { 0 };
+    float prevGain[kLayers] { 1.f, 0.f, 0.f };
+    bool prevOn[kLayers] { true, false, false };
+
+    juce::dsp::StateVariableTPTFilter<float> filter;
+    juce::dsp::Chorus<float> chorus;
+    juce::Reverb reverb;
+    juce::AudioBuffer<float> mono, layerTmp;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Fm6Processor)
+};
