@@ -23,7 +23,7 @@ public:
     const juce::String getName() const override { return "FM6"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 4.0; }
+    double getTailLengthSeconds() const override { return 10.0; }
     int getNumPrograms() override { return 32; }
     int getCurrentProgram() override { return currentVoice[editLayer.load()]; }
     void setCurrentProgram (int i) override { loadVoice (i); }
@@ -59,12 +59,15 @@ private:
     void loadVoiceInto (int layer, int index);
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void handleMidi (const juce::MidiMessage&);
+    void processDelay (juce::AudioBuffer<float>&);
 
     Fm6Engine engine[kLayers];
     std::vector<std::atomic<float>*> paramPtrs[kLayers];
     std::atomic<float> *pMaster {}, *pCutoff {}, *pReso {}, *pChorus {}, *pReverb {}, *pBend {};
     std::atomic<float> *pLayerOn[kLayers] {}, *pLayerVol[kLayers] {}, *pLayerPan[kLayers] {}, *pLayerTrans[kLayers] {};
     std::atomic<float> *pMasterTranspose {};
+    std::atomic<float> *pChoRate {}, *pChoDepth {}, *pChoFb {}, *pRevSize {}, *pRevDamp {}, *pRevWidth {};
+    std::atomic<float> *pDelay {}, *pDlyTime {}, *pDlyFb {}, *pDlyTone {}, *pDlyPP {};
 
     unsigned char bank[32][128] {};
     juce::String editName[kLayers] { "INIT VOICE", "INIT VOICE", "INIT VOICE" };
@@ -76,6 +79,10 @@ private:
     juce::dsp::StateVariableTPTFilter<float> filter;
     juce::dsp::Chorus<float> chorus;
     juce::Reverb reverb;
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLine;
+    juce::SmoothedValue<float> delaySamples, delayMix;
+    float delayLp[2] {};
+    bool delayActive = false;
     juce::AudioBuffer<float> layerTmp;   // one layer rendered in mono, then mixed into the stereo output with level and pan
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Fm6Processor)

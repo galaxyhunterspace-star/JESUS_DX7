@@ -36,10 +36,27 @@ APVTS::ParameterLayout Fm6Processor::createLayout()
         juce::NormalisableRange<float> (40.f, 20000.f, 0.f, 0.3f), 20000.f));
     layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "reso", 1 }, "Filter Resonance",
         juce::NormalisableRange<float> (0.5f, 10.f, 0.01f, 0.5f), 0.707f));
-    layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "chorus", 1 }, "Chorus",
-        juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.f));
-    layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "reverb", 1 }, "Reverb",
-        juce::NormalisableRange<float> (0.f, 1.f, 0.01f), 0.f));
+    auto fx = [&layout] (const char* id, const char* name, float mn, float mx, float def, float skew, float mul, const char* unit)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id, 1 }, name,
+            juce::NormalisableRange<float> (mn, mx, 0.01f, skew), def,
+            juce::AudioParameterFloatAttributes()
+                .withStringFromValueFunction ([mul, unit] (float v, int) { return juce::String (v * mul, mul == 1.f && v < 20.f ? 2 : 0) + unit; })
+                .withValueFromStringFunction ([mul] (const juce::String& t) { return t.getFloatValue() / mul; })));
+    };
+    fx ("chorus",    "Chorus",          0.f, 1.f, 0.f,   1.f, 100.f, " %");
+    fx ("cho_rate",  "Chorus Rate",     0.1f, 5.f, 0.9f, 0.5f, 1.f, " Hz");
+    fx ("cho_depth", "Chorus Depth",    0.f, 1.f, 0.3f,  1.f, 100.f, " %");
+    fx ("cho_fb",    "Chorus Feedback", -0.9f, 0.9f, 0.f, 1.f, 100.f, " %");
+    fx ("reverb",    "Reverb",          0.f, 1.f, 0.f,   1.f, 100.f, " %");
+    fx ("rev_size",  "Reverb Size",     0.f, 1.f, 0.55f, 1.f, 100.f, " %");
+    fx ("rev_damp",  "Reverb Damping",  0.f, 1.f, 0.5f,  1.f, 100.f, " %");
+    fx ("rev_width", "Reverb Width",    0.f, 1.f, 1.f,   1.f, 100.f, " %");
+    fx ("delay",     "Delay",           0.f, 1.f, 0.f,   1.f, 100.f, " %");
+    fx ("dly_time",  "Delay Time",      20.f, 1500.f, 375.f, 0.5f, 1.f, " ms");
+    fx ("dly_fb",    "Delay Feedback",  0.f, 0.9f, 0.35f, 1.f, 100.f, " %");
+    fx ("dly_tone",  "Delay Tone",      500.f, 12000.f, 5000.f, 0.4f, 1.f, " Hz");
+    layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "dly_pp", 1 }, "Delay Ping-Pong", 0, 1, 0));
     layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "bend", 1 }, "Pitch Bend Range", 1, 12, 2));
     layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "master_transpose", 1 }, "Transpose", -24, 24, 0, semitoneAttrs()));
     return layout;
@@ -74,6 +91,17 @@ Fm6Processor::Fm6Processor()
     pReso   = apvts.getRawParameterValue ("reso");
     pChorus = apvts.getRawParameterValue ("chorus");
     pReverb = apvts.getRawParameterValue ("reverb");
+    pChoRate  = apvts.getRawParameterValue ("cho_rate");
+    pChoDepth = apvts.getRawParameterValue ("cho_depth");
+    pChoFb    = apvts.getRawParameterValue ("cho_fb");
+    pRevSize  = apvts.getRawParameterValue ("rev_size");
+    pRevDamp  = apvts.getRawParameterValue ("rev_damp");
+    pRevWidth = apvts.getRawParameterValue ("rev_width");
+    pDelay    = apvts.getRawParameterValue ("delay");
+    pDlyTime  = apvts.getRawParameterValue ("dly_time");
+    pDlyFb    = apvts.getRawParameterValue ("dly_fb");
+    pDlyTone  = apvts.getRawParameterValue ("dly_tone");
+    pDlyPP    = apvts.getRawParameterValue ("dly_pp");
     pBend   = apvts.getRawParameterValue ("bend");
     pMasterTranspose = apvts.getRawParameterValue ("master_transpose");
 
@@ -186,6 +214,14 @@ void Fm6Processor::prepareToPlay (double sr, int blockSize)
     chorus.prepare (st);
     chorus.setRate (0.9f); chorus.setDepth (0.3f); chorus.setCentreDelay (8.f); chorus.setFeedback (0.f);
     reverb.setSampleRate (sr);
+    delayLine.setMaximumDelayInSamples ((int) (sr * 1.6) + 4);
+    delayLine.prepare (st);
+    delaySamples.reset (sr, 0.15);                  // glide when the time knob moves (no clicks)
+    delaySamples.setCurrentAndTargetValue ((float) (pDlyTime->load() * 0.001 * sr));
+    delayMix.reset (sr, 0.02);
+    delayMix.setCurrentAndTargetValue (pDelay->load());
+    delayLp[0] = delayLp[1] = 0.f;
+    delayActive = false;
     layerTmp.setSize (1, blockSize);
     for (auto& e : engine) e.allNotesOff();
 }
@@ -262,7 +298,7 @@ void Fm6Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     if (pos < n) renderLayers (pos, n - pos);
     for (int l = 0; l < kLayers; ++l) { prevGainL[l] = gainToL[l]; prevGainR[l] = gainToR[l]; }
 
-    // extras: filter -> volume (stereo) -> chorus -> reverb
+    // extras: filter -> volume (stereo) -> chorus -> delay -> reverb
     filter.setCutoffFrequency (juce::jlimit (20.f, (float) getSampleRate() * 0.45f, pCutoff->load()));
     filter.setResonance (pReso->load());
     juce::dsp::AudioBlock<float> fullBlock (buffer);
@@ -272,15 +308,55 @@ void Fm6Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
     if (const float c = pChorus->load(); c > 0.001f)
     {
         chorus.setMix (c);
+        chorus.setRate (pChoRate->load()); chorus.setDepth (pChoDepth->load()); chorus.setFeedback (pChoFb->load());
         juce::dsp::AudioBlock<float> block (buffer);
         chorus.process (juce::dsp::ProcessContextReplacing<float> (block));
     }
+    processDelay (buffer);
     if (const float r = pReverb->load(); r > 0.001f)
     {
         juce::Reverb::Parameters rp;
-        rp.roomSize = 0.55f; rp.damping = 0.5f; rp.wetLevel = r * 0.45f; rp.dryLevel = 1.f - r * 0.25f; rp.width = 1.f;
+        rp.roomSize = pRevSize->load(); rp.damping = pRevDamp->load(); rp.wetLevel = r * 0.45f; rp.dryLevel = 1.f - r * 0.25f; rp.width = pRevWidth->load();
         reverb.setParameters (rp);
         reverb.processStereo (buffer.getWritePointer (0), buffer.getWritePointer (1), n);
+    }
+}
+
+// Stereo feedback delay with a low-pass in the feedback path; ping-pong bounces the echoes left / right.
+void Fm6Processor::processDelay (juce::AudioBuffer<float>& buffer)
+{
+    const float mix = pDelay->load();
+    delayMix.setTargetValue (mix);
+    if (mix <= 0.001f && ! delayMix.isSmoothing())
+    {
+        if (delayActive) { delayLine.reset(); delayLp[0] = delayLp[1] = 0.f; delayActive = false; }
+        return;
+    }
+    const float sr = (float) getSampleRate();
+    delaySamples.setTargetValue (pDlyTime->load() * 0.001f * sr);
+    if (! delayActive) { delaySamples.setCurrentAndTargetValue (delaySamples.getTargetValue()); delayActive = true; }
+    const float fb = pDlyFb->load();
+    const float k = 1.f - std::exp (-juce::MathConstants<float>::twoPi * juce::jmin (pDlyTone->load(), sr * 0.45f) / sr);
+    const bool pingPong = pDlyPP->load() > 0.5f;
+    float* out[2] = { buffer.getWritePointer (0), buffer.getWritePointer (1) };
+
+    for (int i = 0; i < buffer.getNumSamples(); ++i)
+    {
+        const float d = delaySamples.getNextValue(), m = delayMix.getNextValue();
+        float wet[2];
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            wet[ch] = delayLine.popSample (ch, d);
+            delayLp[ch] += k * (wet[ch] - delayLp[ch]);
+        }
+        if (pingPong)
+        {
+            delayLine.pushSample (0, 0.5f * (out[0][i] + out[1][i]) + fb * delayLp[1]);
+            delayLine.pushSample (1, fb * delayLp[0]);
+        }
+        else
+            for (int ch = 0; ch < 2; ++ch) delayLine.pushSample (ch, out[ch][i] + fb * delayLp[ch]);
+        for (int ch = 0; ch < 2; ++ch) out[ch][i] += m * wet[ch];
     }
 }
 

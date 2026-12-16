@@ -17,6 +17,15 @@ public:
     juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
 };
 
+// the same keyboard, drawn with depth
+class Fm6Keyboard : public juce::MidiKeyboardComponent
+{
+public:
+    using juce::MidiKeyboardComponent::MidiKeyboardComponent;
+    void drawWhiteNote (int, juce::Graphics&, juce::Rectangle<float>, bool, bool, juce::Colour, juce::Colour) override;
+    void drawBlackNote (int, juce::Graphics&, juce::Rectangle<float>, bool, bool, juce::Colour) override;
+};
+
 class Fm6Editor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -83,7 +92,7 @@ private:
     void askName();
 
     // fixed layout (matches the reference screenshot): window size and height of the collapsible top section
-    static constexpr int kW = 1948, kH = 627, kTopH = 184;
+    static constexpr int kW = 1948, kH = 627, kTopH = 184, kSide = 36, kFullW = kW + 2 * kSide;
 
     Fm6LookAndFeel lnf;   // declared first so it outlives every child component
     Fm6Processor& proc;
@@ -104,7 +113,14 @@ private:
     std::vector<std::unique_ptr<Knob>> globalKnobs, extraKnobs;
     juce::ToggleButton oksBtn { "OSC KEY SYNC" }, lfoSyncBtn { "LFO KEY SYNC" };
     std::unique_ptr<juce::ButtonParameterAttachment> oksAtt, lfoSyncAtt;
-    juce::MidiKeyboardComponent keyboard;
+    Fm6Keyboard keyboard;
+    // effects module: replaces the six operator modules while EFFECTS is lit
+    juce::TextButton btnFx { "EFFECTS" };
+    bool showFx = false;
+    std::vector<std::unique_ptr<Knob>> fxKnobs;
+    juce::ToggleButton pingPongBtn { "PING-PONG" };
+    std::unique_ptr<juce::ButtonParameterAttachment> pingPongAtt;
+    void updateTopVisibility();
     juce::TextButton btnMixer { "MIXER" };
     bool showMixer = false;
     void setMixerVisible (bool);

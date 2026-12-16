@@ -204,11 +204,35 @@ int main()
            && juce::roundToInt (q.apvts.getRawParameterValue ("l2_algorithm")->load()) == 7, "state restores layers and parameters");
     check (q.getEditLayer() == 1 && q.getCurrentVoice() == 1, "state restores edit layer and voice");
 
+    // ---- delay: an echo stays audible after the note has ended
+    {
+        auto tailAfterNote = [] (float mix)
+        {
+            Fm6Processor d;
+            d.setPlayConfigDetails (0, 2, 44100.0, 512);
+            d.prepareToPlay (44100.0, 512);
+            setP (d, "delay", mix); setP (d, "dly_time", 1000.f);
+            d.setEditLayer (0); d.loadVoice (1);
+            juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
+            float tail = 0.f;
+            for (int i = 0; i < 180; ++i)
+            {
+                if (i == 0)  m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+                if (i == 20) m.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+                b.clear(); d.processBlock (b, m); m.clear();
+                if (i >= 90) tail = juce::jmax (tail, b.getMagnitude (0, 512));
+            }
+            return tail;
+        };
+        check (tailAfterNote (0.f) < 1.0e-3f, "delay off: no echo");
+        check (tailAfterNote (0.5f) > 0.01f, "delay on: echo after the note");
+    }
+
     std::printf ("%d failure(s)\n", fails);
 
     p.setEditLayer (1);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
-    ed->setSize (1948, 627);
+    ed->setSize (2020, 627);
     ed->setVisible (true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
     auto img = ed->createComponentSnapshot (ed->getLocalBounds());
@@ -217,6 +241,22 @@ int main()
     juce::FileOutputStream fo (out);
     juce::PNGImageFormat().writeImageToStream (img, fo);
     std::printf ("snapshot %dx%d\n", img.getWidth(), img.getHeight());
+    for (auto* c : ed->getChildComponent (0)->getChildren())
+        if (auto* btn = dynamic_cast<juce::TextButton*> (c); btn != nullptr && btn->getButtonText() == "EFFECTS")
+            btn->onClick();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+    juce::File fxOut ("/tmp/fm6_fx.png");
+    fxOut.deleteFile();
+    juce::FileOutputStream fxStream (fxOut);
+    juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds()), fxStream);
+    for (auto* c : ed->getChildComponent (0)->getChildren())
+        if (auto* btn = dynamic_cast<juce::TextButton*> (c); btn != nullptr && btn->getButtonText() == "EDIT")
+            btn->onClick();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+    juce::File editOut ("/tmp/fm6_edit.png");
+    editOut.deleteFile();
+    juce::FileOutputStream editStream (editOut);
+    juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds()), editStream);
     ed.reset();
     return fails == 0 ? 0 : 1;
 }
